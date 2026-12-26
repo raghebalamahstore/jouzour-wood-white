@@ -1,6 +1,6 @@
 import type { D1Database } from '@cloudflare/workers-types';
-import { Both, kinds, Product, states, types } from '../shared/shop';
-import { starter } from '../shared/starter';
+import { Both, Catalog, Category, kinds, Product, states } from '../shared/shop';
+import { starter, starterCategories } from '../shared/starter';
 
 const columns =
   'id, type, name_ar, name_en, text_ar, text_en, photo, focus, state, kind, two_sizes, price, price_large';
@@ -49,10 +49,48 @@ async function make(db: D1Database) {
       place INTEGER NOT NULL)`),
     db.prepare('CREATE TABLE IF NOT EXISTS pictures (id TEXT PRIMARY KEY, type TEXT NOT NULL, data BLOB NOT NULL)'),
     db.prepare('CREATE TABLE IF NOT EXISTS tries (who TEXT PRIMARY KEY, count INTEGER NOT NULL, at INTEGER NOT NULL)'),
+    db.prepare(`CREATE TABLE IF NOT EXISTS categories (
+      id TEXT PRIMARY KEY, name_ar TEXT NOT NULL, name_en TEXT NOT NULL,
+      text_ar TEXT NOT NULL, text_en TEXT NOT NULL, under TEXT, place INTEGER NOT NULL)`),
     db.prepare('CREATE TABLE IF NOT EXISTS done (what TEXT PRIMARY KEY)'),
   ]);
+  const { results } = await db.prepare('SELECT what FROM done').all<{ what: string }>();
+  const finished = results.map((row) => row.what);
   // Once only: a piece that the admin deleted must not come back
-  if (await db.prepare("SELECT 1 FROM done WHERE what = 'starter'").first()) return;
+  if (!finished.includes('starter')) await fill(db);
+  if (!finished.includes('categories'))
+    await db.batch([
+      ...starterCategories.map((c) => insertCategory(db, c)),
+      db.prepare("INSERT OR IGNORE INTO done (what) VALUES ('categories')"),
+    ]);
+  // The first versions had other Arabic names. What the admin wrote stays
+  if (!finished.includes('board names')) await rename(db, 'board', 'لوح', 'board names');
+  if (!finished.includes('lamp names')) await rename(db, 'lamp', 'أباجورة', 'lamp names');
+}
+
+// It becomes the last one
+const insertCategory = (db: D1Database, c: Category) =>
+  db
+    .prepare(
+      `INSERT OR IGNORE INTO categories (id, name_ar, name_en, text_ar, text_en, under, place)
+       VALUES (?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(place), 0) + 1 FROM categories))`,
+    )
+    .bind(c.id, c.name.ar, c.name.en, c.text.ar, c.text.en, c.under);
+
+async function rename(db: D1Database, type: Product['type'], old: string, what: string) {
+  await db.batch([
+    ...starter
+      .filter((p) => p.type === type)
+      .map((p) =>
+        db
+          .prepare('UPDATE products SET name_ar = ?, text_ar = ? WHERE id = ? AND name_ar LIKE ?')
+          .bind(p.name.ar, p.text.ar, p.id, `${old}%`),
+      ),
+    db.prepare('INSERT OR IGNORE INTO done (what) VALUES (?)').bind(what),
+  ]);
+}
+
+async function fill(db: D1Database) {
   await db.batch([
     ...starter.map((p, i) =>
       db
@@ -74,10 +112,19 @@ export function ready(db: D1Database) {
   return work;
 }
 
-export async function products(db: D1Database): Promise<Product[]> {
+export async function catalog(db: D1Database): Promise<Catalog> {
   await ready(db);
-  const { results } = await db.prepare(`SELECT ${columns} FROM products ORDER BY place DESC`).all<Row>();
-  return results.map((r) => ({
+  const [pieces, parts] = await db.batch([
+    db.prepare(`SELECT ${columns} FROM products ORDER BY place DESC`),
+    db.prepare('SELECT * FROM categories ORDER BY place'),
+  ]);
+  const categories = (parts.results as (Row & { under: string | null })[]).map((r) => ({
+    id: r.id,
+    name: { ar: r.name_ar, en: r.name_en },
+    text: { ar: r.text_ar, en: r.text_en },
+    under: r.under,
+  }));
+  const products = (pieces.results as Row[]).map((r) => ({
     id: r.id,
     type: r.type,
     name: { ar: r.name_ar, en: r.name_en },
@@ -90,6 +137,7 @@ export async function products(db: D1Database): Promise<Product[]> {
     price: r.price,
     priceLarge: r.price_large,
   }));
+  return { products, categories };
 }
 
 export async function picture(db: D1Database, id: string) {
@@ -143,12 +191,12 @@ export function checkProduct(body: unknown): Checked {
   const input = (body ?? {}) as Record<string, unknown>;
   const name = checkBoth(input.name, 100);
   const text = checkBoth(input.text, 600);
-  const type = one(types, input.type);
   const state = checkState(input.state);
   const kind = input.kind === null ? null : one(kinds, input.kind);
-  const { twoSizes, price, priceLarge, focus, photo } = input;
+  const { type, twoSizes, price, priceLarge, focus, photo } = input;
   if (!name || !(name.ar || name.en)) return { error: 'name' };
-  if (!text || !type || !state || kind === undefined || typeof twoSizes !== 'boolean') return { error: 'input' };
+  if (typeof type !== 'string' || !type) return { error: 'category' };
+  if (!text || !state || kind === undefined || typeof twoSizes !== 'boolean') return { error: 'input' };
   if (!isPrice(price) || !isPrice(priceLarge)) return { error: 'price' };
   if (!Number.isInteger(focus) || (focus as number) < 0 || (focus as number) > 100) return { error: 'input' };
   if (typeof photo !== 'string') return { error: 'photo' };
@@ -166,7 +214,8 @@ const clean = (db: D1Database) =>
 
 export async function save(db: D1Database, input: Omit<Product, 'id'>, picture: Picture | null, id?: string) {
   await ready(db);
-  if (id && !(await db.prepare('SELECT 1 FROM products WHERE id = ?').bind(id).first())) return null;
+  if (!(await db.prepare('SELECT 1 FROM categories WHERE id = ?').bind(input.type).first())) return 'category';
+  if (id && !(await db.prepare('SELECT 1 FROM products WHERE id = ?').bind(id).first())) return 'missing';
   const product: Product = { ...input, id: id ?? crypto.randomUUID().slice(0, 8) };
   const work = [];
   if (picture) {
@@ -201,4 +250,61 @@ export async function remove(db: D1Database, id: string) {
   await ready(db);
   const [gone] = await db.batch([db.prepare('DELETE FROM products WHERE id = ?').bind(id), clean(db)]);
   return gone.meta.changes > 0;
+}
+
+export function checkCategory(body: unknown): { error: string } | { category: Omit<Category, 'id'> } {
+  const input = (body ?? {}) as Record<string, unknown>;
+  const name = checkBoth(input.name, 60);
+  const text = checkBoth(input.text, 200);
+  const { under } = input;
+  if (!name || !(name.ar || name.en)) return { error: 'name' };
+  if (!text || !(under === null || typeof under === 'string')) return { error: 'input' };
+  return { category: { name, text, under } };
+}
+
+export async function saveCategory(db: D1Database, input: Omit<Category, 'id'>, id?: string) {
+  const { categories } = await catalog(db);
+  if (id && !categories.some((c) => c.id === id)) return 'missing';
+  if (input.under) {
+    // Only one step deep
+    const above = categories.find((c) => c.id === input.under);
+    if (!above || above.under || above.id === id || categories.some((c) => c.under === id && id)) return 'input';
+  }
+  const category: Category = { ...input, id: id ?? crypto.randomUUID().slice(0, 8) };
+  const { name, text, under } = category;
+  await (
+    id
+      ? db
+          .prepare('UPDATE categories SET name_ar = ?, name_en = ?, text_ar = ?, text_en = ?, under = ? WHERE id = ?')
+          .bind(name.ar, name.en, text.ar, text.en, under, id)
+      : insertCategory(db, category)
+  ).run();
+  return category;
+}
+
+// All ids, in their new order
+export async function sortCategories(db: D1Database, ids: unknown) {
+  const { categories } = await catalog(db);
+  const right =
+    Array.isArray(ids) &&
+    ids.length === categories.length &&
+    categories.every((c) => (ids as unknown[]).includes(c.id));
+  if (!right) return 'input';
+  if (ids.length)
+    await db.batch(ids.map((id, i) => db.prepare('UPDATE categories SET place = ? WHERE id = ?').bind(i + 1, id)));
+  return null;
+}
+
+// Only an empty one, so no piece disappears with it
+export async function removeCategory(db: D1Database, id: string) {
+  await ready(db);
+  const gone = await db
+    .prepare(
+      `DELETE FROM categories WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM products WHERE type = ?1)
+       AND NOT EXISTS (SELECT 1 FROM categories WHERE under = ?1)`,
+    )
+    .bind(id)
+    .run();
+  if (gone.meta.changes) return null;
+  return (await db.prepare('SELECT 1 FROM categories WHERE id = ?').bind(id).first()) ? 'full' : 'missing';
 }

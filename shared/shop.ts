@@ -20,22 +20,29 @@ export const sizes = {
 export const thickness = 2.5;
 export type Size = keyof typeof sizes;
 
-export const types = ['lamp', 'board', 'knives', 'clock', 'decor', 'racket'] as const;
-// The parts of the shop, in this order. Knife blocks come under the boards, in the kitchen
-export const sections = [
-  { id: 'lamps', types: ['lamp'] },
-  { id: 'kitchen', types: ['board', 'knives'] },
-  { id: 'clocks', types: ['clock'] },
-  { id: 'decor', types: ['decor'] },
-  { id: 'rackets', types: ['racket'] },
-] as const;
-export type SectionId = (typeof sections)[number]['id'];
+// The admin makes these. "under" puts one below another, like the knife blocks below the boards
+export type Category = { id: string; name: Both; text: Both; under: string | null };
+// These two stay special when the admin gives them another name
+export const isLamp = (category: string) => category === 'lamp';
+export const hasSizes = (category: string) => category === 'board';
+
+// The parts of the shop, in the order of the admin, each with the categories below it
+export const sections = (categories: Category[]) =>
+  categories
+    .filter((c) => !c.under)
+    .map((category) => {
+      const below = categories.filter((c) => c.under === category.id);
+      return { category, below, ids: [category.id, ...below.map((c) => c.id)] };
+    });
+export type Section = ReturnType<typeof sections>[number];
+
 export const states = ['available', 'sold', 'unavailable'] as const;
 export const kinds = ['one', 'again'] as const;
 
 export type Product = {
   id: string;
-  type: (typeof types)[number];
+  // The id of its category
+  type: string;
   name: Both;
   text: Both;
   // Address of the picture on this website
@@ -51,6 +58,8 @@ export type Product = {
   priceLarge: number | null;
 };
 
+export type Catalog = { products: Product[]; categories: Category[] };
+
 export const inLanguage = (text: Both, language: Language) => text[language] || text.ar || text.en;
 
 export const home = (language: Language) => (language === 'ar' ? '/' : '/en');
@@ -63,17 +72,22 @@ export const whatsapp = (message: string) =>
 export const sizeText = (size: Size, language: Language) => {
   const { long, wide } = sizes[size];
   return language === 'ar'
-    ? `${size === 'small' ? 'صغير' : 'كبير'}، ${wide} × ${long} سم`
+    ? `${size === 'small' ? 'صغير' : 'كبير'}، ${long} × ${wide} سم`
     : `${size === 'small' ? 'Small' : 'Large'}, ${long} × ${wide} cm`;
 };
+
+export const priceOf = (product: Product, size?: Size) =>
+  product.twoSizes && size === 'large' ? product.priceLarge : product.price;
 
 // The link at the end shows the shop which piece it is, with its picture
 export function orderMessage(product: Product, language: Language, origin: string, size?: Size) {
   const ar = language === 'ar';
+  const price = priceOf(product, size);
   return [
     ar ? 'مرحباً، أريد هذه القطعة:' : 'Hello, I would like this piece:',
     inLanguage(product.name, language),
     size && (ar ? 'المقاس: ' : 'Size: ') + sizeText(size, language),
+    price ? (ar ? 'السعر: ' : 'Price: ') + money(price) : ar ? 'كم سعرها؟' : 'What is its price?',
     origin + address(language, `/pieces/${product.id}`),
   ]
     .filter(Boolean)

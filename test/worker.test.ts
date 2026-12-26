@@ -2,12 +2,13 @@
 import { existsSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
-import { orderMessage, Product, sections, whatsapp } from '../shared/shop';
-import { starter } from '../shared/starter';
+import { Catalog, orderMessage, Product, sections, whatsapp } from '../shared/shop';
+import { starter, starterCategories } from '../shared/starter';
 import worker, { Env } from '../worker/index';
 
 const site = 'https://shop.test';
 const password = 'a long test password';
+const secret = 'workshop-7k2m9q';
 const page = '<html lang="ar" dir="rtl"><head><!--head--></head><body><!--data--></body></html>';
 const png = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]).toString('base64')}`;
 const lamp = { ...starter[0], id: undefined, name: { ar: 'جديدة', en: 'New' }, photo: png };
@@ -28,12 +29,13 @@ beforeAll(async () => {
 });
 afterAll(() => proxy.dispose());
 beforeEach(async () => {
-  for (const table of ['products', 'pictures', 'tries', 'done'])
+  for (const table of ['products', 'categories', 'pictures', 'tries', 'done'])
     await proxy.env.DB.prepare(`DROP TABLE IF EXISTS ${table}`).run();
   env = {
     DB: freshServer(),
     ASSETS: { fetch: async () => new Response(page) } as unknown as Env['ASSETS'],
     ADMIN_PASSWORD: password,
+    ADMIN_ADDRESS: secret,
   };
 });
 
@@ -45,13 +47,15 @@ const ask = (path: string, { method, body, cookie, headers }: Options = {}) =>
       body: body === undefined ? undefined : JSON.stringify(body),
       headers: {
         ...(method || body !== undefined ? { Origin: site, 'Content-Type': 'application/json' } : {}),
+        'X-Admin-Address': secret,
         ...(cookie ? { Cookie: cookie } : {}),
         ...headers,
       },
     }),
     env,
   );
-const products = async () => (await (await ask('/api/products')).json()) as Product[];
+const catalog = async () => (await (await ask('/api/catalog')).json()) as Catalog;
+const products = async () => (await catalog()).products;
 async function signIn() {
   const answer = await ask('/api/admin/login', { body: { password } });
   expect(answer.status).toBe(200);
@@ -68,10 +72,15 @@ test('starts with all the pieces, each with a picture and both languages', async
   }
 });
 
+test('only the boards have sizes', () => {
+  for (const p of starter) expect(p.twoSizes, p.id).toBe(p.type === 'board');
+});
+
 test('every lamp is one of a kind, and the sections are the ones the shop asked for', () => {
   expect(starter.filter((p) => p.type === 'lamp').every((p) => p.kind === 'one')).toBe(true);
-  expect(sections.map((s) => s.types)).toEqual([['lamp'], ['board', 'knives'], ['clock'], ['decor'], ['racket']]);
-  expect(starter.every((p) => sections.some((s) => (s.types as readonly string[]).includes(p.type)))).toBe(true);
+  const parts = sections(starterCategories).map((s) => s.ids);
+  expect(parts).toEqual([['lamp'], ['board', 'knives'], ['clock'], ['decor'], ['racket']]);
+  expect(starter.every((p) => parts.flat().includes(p.type))).toBe(true);
 });
 
 test('a deleted piece does not come back', async () => {
@@ -90,6 +99,8 @@ test('visitors cannot change anything', async () => {
     ['/api/admin/products/axe-lamp', 'PUT', lamp],
     ['/api/admin/products/axe-lamp/state', 'PUT', { state: 'sold' }],
     ['/api/admin/products/axe-lamp', 'DELETE', {}],
+    ['/api/admin/categories', 'POST', { name: { ar: 'x', en: '' }, text: { ar: '', en: '' }, under: null }],
+    ['/api/admin/categories/clock', 'DELETE', {}],
     ['/api/admin/me', 'GET', undefined],
   ] as const) {
     expect((await ask(path, { method, body })).status, path).toBe(401);
@@ -129,6 +140,59 @@ test('the admin adds, changes, sells and deletes a piece', async () => {
   const second = (await products())[0].photo;
   await ask(`/api/admin/products/${id}`, { method: 'DELETE', cookie });
   expect((await ask(second)).status).toBe(404);
+});
+
+test('the admin renames, adds, sorts and deletes categories', async () => {
+  const cookie = await signIn();
+  const send = (method: string, path: string, body: unknown = {}) =>
+    ask(`/api/admin/categories${path}`, { method, body, cookie });
+  const words = (ar: string, under: string | null = null) => ({
+    name: { ar, en: '' },
+    text: { ar: '', en: '' },
+    under,
+  });
+  const ids = async () => (await catalog()).categories.map((c) => c.id);
+  expect((await catalog()).categories).toEqual(starterCategories);
+
+  // A new name keeps the pieces in it
+  expect((await send('PUT', '/lamp', words('إضاءة'))).status).toBe(200);
+  expect((await catalog()).categories[0]).toMatchObject({ id: 'lamp', name: { ar: 'إضاءة', en: '' } });
+  expect((await products()).filter((p) => p.type === 'lamp')).toHaveLength(14);
+
+  const { id } = (await (await send('POST', '', words('كراسي'))).json()) as { id: string };
+  expect((await ids()).at(-1)).toBe(id);
+  // A piece can go into it, and then it cannot be deleted
+  const chair = (await (await ask('/api/admin/products', { body: { ...lamp, type: id }, cookie })).json()) as Product;
+  const full = await send('DELETE', `/${id}`);
+  expect(full.status).toBe(409);
+  expect(await full.json()).toEqual({ error: 'full' });
+  await ask(`/api/admin/products/${chair.id}`, { method: 'DELETE', cookie });
+
+  const turned = [...(await ids())].reverse();
+  expect((await send('PUT', '', { ids: turned })).status).toBe(200);
+  expect(await ids()).toEqual(turned);
+  for (const wrong of [undefined, [], turned.slice(1), turned.map(() => id)])
+    expect((await send('PUT', '', { ids: wrong })).status).toBe(400);
+
+  expect((await send('DELETE', `/${id}`)).status).toBe(200);
+  expect((await send('DELETE', `/${id}`)).status).toBe(404);
+  // It does not come back on a server that has just started
+  env.DB = freshServer();
+  expect(await ids()).toEqual(turned.slice(1));
+
+  // Boards has knife blocks below it: only one step deep, and never below itself
+  for (const [path, body] of [
+    ['/board', words('x', 'clock')],
+    ['/clock', words('x', 'clock')],
+    ['/clock', words('x', 'knives')],
+    ['/clock', words('x', 'nothing')],
+    ['/clock', words(' ')],
+  ] as const)
+    expect((await send('PUT', path, body)).status, JSON.stringify(body)).toBe(400);
+  expect((await send('PUT', '/clock', words('ساعات', 'board'))).status).toBe(200);
+  expect((await send('PUT', '/nothing', words('x'))).status).toBe(404);
+  const lost = await ask('/api/admin/products', { body: { ...lamp, type: 'nothing' }, cookie });
+  expect(await lost.json()).toEqual({ error: 'category' });
 });
 
 test('refuses what is not a real piece', async () => {
@@ -188,6 +252,45 @@ test('sign-in: wrong password, too many tries, sign out, new password', async ()
   expect((await ask('/api/admin/me', { cookie })).status).toBe(401);
 });
 
+test('nobody finds the admin page by guessing', async () => {
+  const cookie = await signIn();
+  for (const path of ['/admin', '/en/admin', '/login', `/${secret}x`]) {
+    const answer = await ask(path);
+    expect(answer.status, path).toBe(404);
+    expect(await answer.text()).not.toContain('data-admin');
+  }
+  // Without the address the server does not even say that there is a sign-in
+  for (const address of ['', 'admin', `${secret}x`]) {
+    const headers = { 'X-Admin-Address': address };
+    expect((await ask('/api/admin/login', { body: { password }, headers })).status).toBe(404);
+    expect((await ask('/api/admin/me', { cookie, headers })).status).toBe(404);
+  }
+  expect(await (await ask('/robots.txt')).text()).not.toContain(secret);
+  expect(await (await ask('/')).text()).not.toContain(secret);
+
+  // No address, or a short one: no admin page at all
+  for (const missing of [undefined, '', 'admin', 'has a space here']) {
+    env.ADMIN_ADDRESS = missing;
+    expect((await ask('/api/admin/me', { cookie, headers: { 'X-Admin-Address': missing ?? '' } })).status).toBe(404);
+  }
+});
+
+test('old names change once, but not the names that the admin wrote', async () => {
+  await products();
+  await proxy.env.DB.batch([
+    proxy.env.DB.prepare("UPDATE products SET name_ar = 'لوح الأوراق' WHERE id = 'leaf-board'"),
+    proxy.env.DB.prepare("UPDATE products SET name_ar = 'اسمي أنا' WHERE id = 'swan-board'"),
+    proxy.env.DB.prepare("UPDATE products SET name_ar = 'أباجورة الفأس' WHERE id = 'axe-lamp'"),
+    proxy.env.DB.prepare("DELETE FROM done WHERE what IN ('board names', 'lamp names')"),
+  ]);
+  env.DB = freshServer();
+  const name = (list: Product[], id: string) => list.find((p) => p.id === id)?.name.ar;
+  const list = await products();
+  expect(name(list, 'leaf-board')).toBe('طبلية الأوراق');
+  expect(name(list, 'axe-lamp')).toBe('لمبة الفأس');
+  expect(name(list, 'swan-board')).toBe('اسمي أنا');
+});
+
 test('nobody can sign in before a good password is set', async () => {
   for (const missing of [undefined, '', 'short']) {
     env.ADMIN_PASSWORD = missing;
@@ -211,9 +314,13 @@ test('each page has its own title, language and picture, and unknown pages say 4
   expect(piece.html).toContain('<title>Whale tail board | Jouzour Wood</title>');
   expect(piece.html).toContain('property="og:image" content="https://shop.test/photos/whale-board.webp"');
 
-  for (const path of ['/pieces/nothing', '/nothing', '/en/admin/x', '/pieces/toString'])
+  for (const path of ['/pieces/nothing', '/nothing', '/pieces/toString'])
     expect((await open(path)).status, path).toBe(404);
-  expect((await open('/admin')).html).toContain('noindex');
+  const door = await open(`/${secret}`);
+  expect(door.status).toBe(200);
+  expect(door.html).toContain('data-admin');
+  expect(door.html).toContain('noindex');
+  expect((await open(`/en/${secret}`)).html).toContain('data-admin');
   expect((await open('/sitemap.xml')).html).toContain('https://shop.test/en/pieces/whale-board');
   expect((await open('/robots.txt')).status).toBe(200);
 });
@@ -241,14 +348,17 @@ test('the page still opens when the database does not answer', async () => {
     },
   } as unknown as Env['DB'];
   expect((await ask('/')).status).toBe(200);
-  expect((await ask('/api/products')).status).toBe(503);
+  expect((await ask('/api/catalog')).status).toBe(503);
 });
 
 test('the WhatsApp message names the piece, its size and its page', () => {
   const board = starter.find((p) => p.id === 'whale-board')!;
   expect(orderMessage(board, 'en', site, 'large')).toBe(
-    'Hello, I would like this piece:\nWhale tail board\nSize: Large, 45 × 26 cm\nhttps://shop.test/en/pieces/whale-board',
+    'Hello, I would like this piece:\nWhale tail board\nSize: Large, 45 × 26 cm\nWhat is its price?\nhttps://shop.test/en/pieces/whale-board',
   );
+  const priced = { ...board, price: 3000, priceLarge: 4000 };
+  expect(orderMessage(priced, 'en', site, 'small')).toContain('Price: $30\n');
+  expect(orderMessage(priced, 'en', site, 'large')).toContain('Price: $40\n');
   expect(orderMessage(board, 'ar', site)).toContain('https://shop.test/pieces/whale-board');
   expect(whatsapp('a b')).toBe('https://wa.me/96171109205?text=a%20b');
 });

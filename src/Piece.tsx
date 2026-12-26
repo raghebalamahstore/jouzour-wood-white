@@ -1,19 +1,26 @@
 import { useState } from 'react';
-import { inLanguage, money, orderMessage, Product, sections, Size, whatsapp } from '../shared/shop';
+import { Category, inLanguage, money, orderMessage, priceOf, Product, sections, Size, whatsapp } from '../shared/shop';
 import { Grid, Tags } from './Card';
 import { usePage } from './page';
 import { SizePicker } from './SizePicker';
 
-export function Piece({ product, products }: { product: Product; products: Product[] }) {
+export function Piece({
+  product,
+  products,
+  categories,
+}: {
+  product: Product;
+  products: Product[];
+  categories: Category[];
+}) {
   const { language, t, to } = usePage();
   const [size, setSize] = useState<Size>('small');
-  const section = sections.find((s) => (s.types as readonly string[]).includes(product.type))!;
+  const section = sections(categories).find((s) => s.ids.includes(product.type));
+  const list = to('/pieces') + (section ? `?show=${section.category.id}` : '');
   const free = product.state === 'available';
-  const price = product.twoSizes && size === 'large' ? product.priceLarge : product.price;
+  const price = priceOf(product, size);
   const more = products
-    .filter(
-      (p) => p.id !== product.id && p.state === 'available' && (section.types as readonly string[]).includes(p.type),
-    )
+    .filter((p) => p.id !== product.id && p.state === 'available' && section?.ids.includes(p.type))
     .slice(0, 4);
 
   return (
@@ -29,9 +36,11 @@ export function Piece({ product, products }: { product: Product; products: Produ
         </span>
         <div className="grid justify-items-start gap-5 md:sticky md:top-6">
           <div>
-            <a className="link" href={`${to('/pieces')}?show=${section.id}`}>
-              {t.sections[section.id].name}
-            </a>
+            {section && (
+              <a className="link" href={list}>
+                {inLanguage(section.category.name, language)}
+              </a>
+            )}
             <h1 className="mt-1 text-4xl md:text-5xl">{inLanguage(product.name, language)}</h1>
           </div>
           <p className="max-w-prose text-lg">{inLanguage(product.text, language)}</p>
@@ -56,7 +65,7 @@ export function Piece({ product, products }: { product: Product; products: Produ
             <>
               <Tags product={product} />
               <p className="text-lg">{product.state === 'sold' ? t.sold : t.gone}</p>
-              <a className="button" href={`${to('/pieces')}?show=${section.id}`}>
+              <a className="button" href={list}>
                 {t.seeOthers}
               </a>
             </>

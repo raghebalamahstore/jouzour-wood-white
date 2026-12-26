@@ -28,6 +28,12 @@ function same(a: string, b: string) {
   return different === 0;
 }
 
+// /admin is easy to guess, so the shop chooses its own address
+export function isAddress(typed: string | null | undefined, env: Env) {
+  const address = env.ADMIN_ADDRESS?.trim();
+  return Boolean(address && /^[\w-]{8,60}$/.test(address) && typed && same(typed, address));
+}
+
 export async function isAdmin(request: Request, env: Env) {
   const password = good(env.ADMIN_PASSWORD);
   const cookie = (request.headers.get('Cookie') ?? '').split(/;\s*/).find((part) => part.startsWith(`${name}=`));

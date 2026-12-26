@@ -1,15 +1,17 @@
 import { readRoute } from '../shared/route';
-import { address, inLanguage, Language, Product, shop } from '../shared/shop';
+import { address, Catalog, inLanguage, Language, Product, shop } from '../shared/shop';
 import { titles } from '../shared/titles';
 
 const escape = (text: string) =>
   text.replace(/[&<>"']/g, (letter) => `&#${letter.charCodeAt(0)};`).replace(/\s+/g, ' ');
 
 // Puts the title, the sharing picture and the pieces into the page, so Google and WhatsApp can read them
-export function document(shell: string, url: URL, list: Product[] | null) {
-  const route = readRoute(url.pathname);
+export function document(shell: string, url: URL, list: Catalog | null, secret = false) {
+  // Only one step deep: /address or /en/address
+  const admin = secret && /^(\/en)?\/[\w-]+\/?$/.test(url.pathname);
+  const route = readRoute(url.pathname, admin);
   const { language, path } = route;
-  const product = list?.find((p) => p.id === route.id);
+  const product = list?.products.find((p) => p.id === route.id);
   // Without the list nobody knows whether a piece exists
   const missing = route.page === 'missing' || (route.page === 'piece' && list !== null && !product);
   const hidden = missing || route.page === 'admin';
@@ -53,9 +55,12 @@ export function document(shell: string, url: URL, list: Product[] | null) {
   ];
   // Functions, because a $ in a name means something in a plain replacement
   const html = shell
-    .replace(/<html[^>]*>/, () => `<html lang="${language}" dir="${language === 'ar' ? 'rtl' : 'ltr'}">`)
+    .replace(
+      /<html[^>]*>/,
+      () => `<html lang="${language}" dir="${language === 'ar' ? 'rtl' : 'ltr'}"${admin ? ' data-admin' : ''}>`,
+    )
     .replace('<!--head-->', () => head.filter(Boolean).join('\n    '))
-    .replace('<!--data-->', () => (list ? code('application/json', ' id="products"', list) : ''));
+    .replace('<!--data-->', () => (list ? code('application/json', ' id="catalog"', list) : ''));
   return { html, status: missing ? 404 : 200, hidden };
 }
 

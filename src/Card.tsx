@@ -1,4 +1,4 @@
-import { inLanguage, money, Product } from '../shared/shop';
+import { inLanguage, money, orderMessage, Product, whatsapp } from '../shared/shop';
 import { usePage } from './page';
 
 export function Tags({ product }: { product: Product }) {
@@ -18,30 +18,49 @@ export const priceText = (product: Product) => {
 };
 
 export function Card({ product, big = false }: { product: Product; big?: boolean }) {
-  const { language, to } = usePage();
+  const { language, t, to } = usePage();
+  const name = inLanguage(product.name, language);
+  const page = to(`/pieces/${product.id}`);
   const price = priceText(product);
+  const free = product.state === 'available';
   return (
-    <a href={to(`/pieces/${product.id}`)} className="group block">
-      <span className={`photo aspect-3/4 ${product.state === 'available' ? '' : 'gone'}`}>
-        <img
-          src={product.photo}
-          alt=""
-          loading="lazy"
-          style={{ objectPosition: `${product.focus}% 50%`, viewTransitionName: `piece-${product.id}` }}
-        />
-        <span className="absolute start-2.5 top-2.5 z-1 flex">
-          <Tags product={product} />
+    <div className="flex h-full flex-col">
+      <a href={page} className="group block">
+        <span className={`photo aspect-3/4 ${free ? '' : 'gone'}`}>
+          <img
+            src={product.photo}
+            alt=""
+            loading="lazy"
+            style={{ objectPosition: `${product.focus}% 50%`, viewTransitionName: `piece-${product.id}` }}
+          />
+          <span className="absolute start-2.5 top-2.5 z-1 flex">
+            <Tags product={product} />
+          </span>
         </span>
-      </span>
-      <h3 className={`mt-3 group-hover:underline ${big ? 'text-2xl' : 'text-lg'}`}>
-        {inLanguage(product.name, language)}
-      </h3>
-      {price && (
-        <p dir="ltr" className="text-start font-medium rtl:text-end">
-          {price}
+        <h3 className={`mt-3 group-hover:underline ${big ? 'text-2xl' : 'text-lg'}`}>{name}</h3>
+      </a>
+      {(price || free) && (
+        <p className={`mt-1 ${price ? 'font-semibold' : 'text-quiet'}`}>
+          {price ? <bdi dir="ltr">{price}</bdi> : t.priceShort}
         </p>
       )}
-    </a>
+      {free && (
+        // A board needs its size first, so its button opens the page of the board
+        <a
+          className="button second mt-3 min-h-11! px-4! py-1.5! max-sm:w-full sm:self-start"
+          aria-label={`${t.orderShort}: ${name}`}
+          {...(product.twoSizes
+            ? { href: page }
+            : {
+                href: whatsapp(orderMessage(product, language, location.origin)),
+                target: '_blank',
+                rel: 'noopener',
+              })}
+        >
+          {t.orderShort}
+        </a>
+      )}
+    </div>
   );
 }
 

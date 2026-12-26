@@ -1,5 +1,5 @@
 import type { D1Database, Fetcher } from '@cloudflare/workers-types';
-import { Product } from '../shared/shop';
+import type { Catalog } from '../shared/shop';
 import * as admin from './admin';
 import * as db from './db';
 import { document, robots, sitemap } from './pages';
@@ -9,6 +9,8 @@ export type Env = {
   ASSETS: Fetcher;
   // Set in Cloudflare: Settings, Variables and Secrets
   ADMIN_PASSWORD?: string;
+  // The secret end of the address of the admin page, 8 letters, digits or - at least
+  ADMIN_ADDRESS?: string;
 };
 
 const safety = {
@@ -29,6 +31,7 @@ const text = (body: string, type: string, status = 200, headers: Record<string, 
 
 async function change(request: Request, env: Env, path: string): Promise<Response> {
   const { method } = request;
+  if (!admin.isAddress(request.headers.get('X-Admin-Address'), env)) return json({ error: 'missing' }, 404);
   if (method !== 'GET') {
     // Another website cannot send this for the admin
     const type = request.headers.get('Content-Type') ?? '';
@@ -41,6 +44,22 @@ async function change(request: Request, env: Env, path: string): Promise<Respons
   if (path === 'me' && method === 'GET') return json({});
 
   const [list, id, part, ...rest] = path.split('/');
+  // A name of a problem, or what was saved
+  const answer = (result: string | object | null) =>
+    typeof result === 'string'
+      ? json({ error: result }, result === 'missing' ? 404 : result === 'full' ? 409 : 400)
+      : json(result ?? {});
+
+  if (list === 'categories' && !part) {
+    if (method === 'DELETE' && id) return answer(await db.removeCategory(env.DB, id));
+    const body = await request.json().catch(() => null);
+    if (method === 'PUT' && !id)
+      return answer(await db.sortCategories(env.DB, (body as { ids?: unknown } | null)?.ids));
+    if (method !== 'POST' && method !== 'PUT') return json({ error: 'missing' }, 404);
+    if (method === 'POST' && id) return json({ error: 'missing' }, 404);
+    const checked = db.checkCategory(body);
+    return answer('error' in checked ? checked.error : await db.saveCategory(env.DB, checked.category, id));
+  }
   if (list !== 'products' || rest.length) return json({ error: 'missing' }, 404);
   if (method === 'DELETE' && id && !part)
     return (await db.remove(env.DB, id)) ? json({}) : json({ error: 'missing' }, 404);
@@ -54,8 +73,7 @@ async function change(request: Request, env: Env, path: string): Promise<Respons
   if ((method === 'POST' && !id) || (method === 'PUT' && id && !part)) {
     const checked = db.checkProduct(body);
     if ('error' in checked) return json(checked, 400);
-    const saved = await db.save(env.DB, checked.product, checked.picture, id);
-    return saved ? json(saved) : json({ error: 'missing' }, 404);
+    return answer(await db.save(env.DB, checked.product, checked.picture, id));
   }
   return json({ error: 'missing' }, 404);
 }
@@ -66,7 +84,7 @@ export default {
     const { pathname } = url;
     try {
       if (pathname.startsWith('/api/admin/')) return await change(request, env, pathname.slice(11));
-      if (pathname === '/api/products') return json(await db.products(env.DB));
+      if (pathname === '/api/catalog') return json(await db.catalog(env.DB));
       if (pathname.startsWith('/picture/')) {
         const picture = await db.picture(env.DB, pathname.slice(9));
         if (!picture) return text('', 'text/plain', 404);
@@ -86,15 +104,15 @@ export default {
       return (await env.ASSETS.fetch(request as never)) as unknown as Response;
 
     // Without its list the page still opens, and asks for the list again itself
-    let list: Product[] | null = null;
+    let list: Catalog | null = null;
     try {
-      list = await db.products(env.DB);
+      list = await db.catalog(env.DB);
     } catch (error) {
       console.error(error);
     }
-    if (pathname === '/sitemap.xml') return text(sitemap(url.origin, list ?? []), 'application/xml');
+    if (pathname === '/sitemap.xml') return text(sitemap(url.origin, list?.products ?? []), 'application/xml');
     const shell = await (await env.ASSETS.fetch(new URL('/index.html', url) as never)).text();
-    const { html, status, hidden } = document(shell, url, list);
+    const { html, status, hidden } = document(shell, url, list, admin.isAddress(url.pathname.split('/').pop(), env));
     return text(html, 'text/html', status, hidden ? { 'X-Robots-Tag': 'noindex' } : {});
   },
 };

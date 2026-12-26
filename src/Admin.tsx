@@ -1,7 +1,8 @@
-import { FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
-import { inLanguage, Product, states, types } from '../shared/shop';
+import { FormEvent, useEffect, useRef, useState } from 'react';
+import { Catalog, Category, hasSizes, inLanguage, isLamp, Product, sections, states } from '../shared/shop';
 import { usePage } from './page';
 import { priceText } from './Card';
+import { Ask, Categories, Choices, Problem } from './Categories';
 import { shrink } from './shrink';
 
 // Returns nothing when it worked, or the name of the problem
@@ -9,7 +10,10 @@ async function send(method: string, path: string, body: unknown = {}): Promise<s
   try {
     const answer = await fetch(`/api/admin/${path}`, {
       method,
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Admin-Address': location.pathname.split('/').filter(Boolean).pop() ?? '',
+      },
       body: method === 'GET' ? undefined : JSON.stringify(body),
     });
     if (answer.ok) return null;
@@ -19,12 +23,12 @@ async function send(method: string, path: string, body: unknown = {}): Promise<s
   }
 }
 
-type Props = { products: Product[]; reload: () => Promise<void> };
+type Props = Catalog & { reload: () => Promise<void> };
 
-export default function Admin({ products, reload }: Props) {
+export default function Admin({ products, categories, reload }: Props) {
   const { language, t } = usePage();
   const [inside, setInside] = useState<boolean | null>(null);
-  const [open, setOpen] = useState<Product | 'new' | null>(null);
+  const [open, setOpen] = useState<Product | 'new' | 'categories' | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
@@ -33,6 +37,10 @@ export default function Admin({ products, reload }: Props) {
     void send('GET', 'me').then((problem) => setInside(!problem));
   }, []);
 
+  const categoryName = (id: string) => {
+    const category = categories.find((c) => c.id === id);
+    return category && inLanguage(category.name, language);
+  };
   const explain = (problem: string) => t.admin.errors[problem] ?? t.admin.errors.other;
   async function act(method: string, path: string, body?: unknown) {
     setNote('');
@@ -58,9 +66,27 @@ export default function Admin({ products, reload }: Props) {
         }}
       />
     );
+  const close = () => {
+    setOpen(null);
+    setError('');
+    setNote('');
+  };
+  if (open === 'categories')
+    return (
+      <Categories
+        products={products}
+        categories={categories}
+        act={act}
+        explain={explain}
+        note={note}
+        error={error}
+        onClose={close}
+      />
+    );
   if (open)
     return (
       <Editor
+        categories={categories}
         product={open === 'new' ? null : open}
         explain={explain}
         onSave={(body) =>
@@ -77,9 +103,19 @@ export default function Admin({ products, reload }: Props) {
     <div className="wrap pt-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-4xl">{t.admin.title}</h1>
-        <div className="flex gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <button type="button" className="button" onClick={() => setOpen('new')}>
             {t.admin.add}
+          </button>
+          <button
+            type="button"
+            className="button second"
+            onClick={() => {
+              close();
+              setOpen('categories');
+            }}
+          >
+            {t.admin.categories}
           </button>
           <button type="button" className="link" onClick={() => send('POST', 'logout').then(() => setInside(false))}>
             {t.admin.signOut}
@@ -103,7 +139,7 @@ export default function Admin({ products, reload }: Props) {
               <div className="min-w-0">
                 <h2 className="text-xl wrap-break-word">{name}</h2>
                 <p className="text-sm text-quiet">
-                  {t.admin.typeNames[product.type] ?? t.types[product.type]}{' '}
+                  {categoryName(product.type)}{' '}
                   <bdi dir="ltr" className="ms-2">
                     {priceText(product)}
                   </bdi>
@@ -131,23 +167,11 @@ export default function Admin({ products, reload }: Props) {
                 </button>
               </div>
               {asking === product.id && (
-                <div
-                  role="alertdialog"
-                  aria-label={t.admin.remove}
-                  className="col-span-full flex flex-wrap items-center gap-3 rounded bg-tint p-4"
-                >
-                  <p className="me-auto">{t.admin.removeAsk(name)}</p>
-                  <button
-                    type="button"
-                    className="button border-danger! bg-danger!"
-                    onClick={() => act('DELETE', `products/${product.id}`).then(() => setAsking(null))}
-                  >
-                    {t.admin.removeYes}
-                  </button>
-                  <button type="button" autoFocus className="button second" onClick={() => setAsking(null)}>
-                    {t.admin.cancel}
-                  </button>
-                </div>
+                <Ask
+                  text={t.admin.removeAsk(name)}
+                  onYes={() => act('DELETE', `products/${product.id}`).then(() => setAsking(null))}
+                  onNo={() => setAsking(null)}
+                />
               )}
             </li>
           );
@@ -155,14 +179,6 @@ export default function Admin({ products, reload }: Props) {
       </ul>
     </div>
   );
-}
-
-function Problem({ children }: { children: ReactNode }) {
-  return children ? (
-    <p role="alert" className="mb-4 font-semibold text-danger">
-      {children}
-    </p>
-  ) : null;
 }
 
 function SignIn({ note, explain, onIn }: { note: string; explain: (problem: string) => string; onIn: () => void }) {
@@ -221,23 +237,26 @@ function cents(text: string): number | null | undefined {
 const dollars = (price: number | null) => (price === null ? '' : String(price / 100));
 
 type EditorProps = {
+  categories: Category[];
   product: Product | null;
   explain: (problem: string) => string;
   onSave: (body: unknown) => Promise<string | null>;
   onClose: () => void;
 };
-function Editor({ product, explain, onSave, onClose }: EditorProps) {
-  const { t } = usePage();
+function Editor({ categories, product, explain, onSave, onClose }: EditorProps) {
+  const { language, t } = usePage();
+  const order = sections(categories).flatMap((s) => [s.category, ...s.below]);
+  const type = product?.type ?? order[0]?.id ?? '';
   const [form, setForm] = useState({
     nameAr: product?.name.ar ?? '',
     nameEn: product?.name.en ?? '',
     textAr: product?.text.ar ?? '',
     textEn: product?.text.en ?? '',
-    type: product?.type ?? types[0],
+    type,
     state: product?.state ?? states[0],
     // Lamps are made once
-    kind: product ? product.kind : ('one' as Product['kind']),
-    twoSizes: product?.twoSizes ?? false,
+    kind: product ? product.kind : ((isLamp(type) ? 'one' : null) as Product['kind']),
+    twoSizes: product?.twoSizes ?? hasSizes(type),
     price: dollars(product?.price ?? null),
     priceLarge: dollars(product?.priceLarge ?? null),
     photo: product?.photo ?? '',
@@ -269,6 +288,7 @@ function Editor({ product, explain, onSave, onClose }: EditorProps) {
     const priceLarge = form.twoSizes ? cents(form.priceLarge) : null;
     if (!form.photo) return setError(explain('photo'));
     if (!form.nameAr.trim() && !form.nameEn.trim()) return setError(explain('name'));
+    if (!form.type) return setError(explain('category'));
     if (price === undefined || priceLarge === undefined) return setError(explain('price'));
     setBusy(true);
     const problem = await onSave({
@@ -307,28 +327,6 @@ function Editor({ product, explain, onSave, onClose }: EditorProps) {
       />
     </label>
   );
-  function choices<T extends string>(label: string, options: [T, string][], value: T, onPick: (value: T) => void) {
-    return (
-      <fieldset>
-        <legend className="mb-1.5 font-medium">{label}</legend>
-        <div className="flex flex-wrap gap-2">
-          {options.map(([key, name]) => (
-            <label key={key} className="choice cursor-pointer">
-              <input
-                type="radio"
-                className="sr-only"
-                name={label}
-                checked={value === key}
-                onChange={() => onPick(key)}
-              />
-              {name}
-            </label>
-          ))}
-        </div>
-      </fieldset>
-    );
-  }
-
   return (
     <form onSubmit={submit} className="wrap grid max-w-xl! gap-6 pt-6">
       <h1 ref={title} tabIndex={-1} className="text-4xl outline-none">
@@ -343,34 +341,38 @@ function Editor({ product, explain, onSave, onClose }: EditorProps) {
       </div>
       {text('nameAr', t.admin.nameAr, { dir: 'rtl', maxLength: 100 })}
       {text('nameEn', t.admin.nameEn, { dir: 'ltr', maxLength: 100 })}
-      {choices(
-        t.admin.type,
-        types.map((key) => [key, t.admin.typeNames[key] ?? t.types[key]]),
-        form.type,
-        (type) =>
-          setForm((before) => ({ ...before, type, kind: type === 'lamp' ? 'one' : null, twoSizes: type === 'board' })),
+      <Choices
+        label={t.admin.type}
+        options={order.map((c) => [c.id, inLanguage(c.name, language)])}
+        value={form.type}
+        onPick={(type) =>
+          setForm((before) => ({ ...before, type, kind: isLamp(type) ? 'one' : null, twoSizes: hasSizes(type) }))
+        }
+      />
+      <Choices
+        label={t.admin.state}
+        options={states.map((key) => [key, t.states[key]])}
+        value={form.state}
+        onPick={(state) => set('state', state)}
+      />
+      <Choices
+        label={t.admin.kind}
+        options={Object.entries(t.admin.kinds) as [keyof typeof t.admin.kinds, string][]}
+        value={form.kind ?? 'unknown'}
+        onPick={(kind) => set('kind', kind === 'unknown' ? null : kind)}
+      />
+      {/* Only boards have sizes */}
+      {hasSizes(form.type) && (
+        <label className="flex min-h-11 items-center gap-3">
+          <input
+            type="checkbox"
+            className="size-5 accent-leaf"
+            checked={form.twoSizes}
+            onChange={() => set('twoSizes', !form.twoSizes)}
+          />
+          {t.admin.twoSizes}
+        </label>
       )}
-      {choices(
-        t.admin.state,
-        states.map((key) => [key, t.states[key]]),
-        form.state,
-        (state) => set('state', state),
-      )}
-      {choices(
-        t.admin.kind,
-        Object.entries(t.admin.kinds) as [keyof typeof t.admin.kinds, string][],
-        form.kind ?? 'unknown',
-        (kind) => set('kind', kind === 'unknown' ? null : kind),
-      )}
-      <label className="flex min-h-11 items-center gap-3">
-        <input
-          type="checkbox"
-          className="size-5 accent-leaf"
-          checked={form.twoSizes}
-          onChange={() => set('twoSizes', !form.twoSizes)}
-        />
-        {t.admin.twoSizes}
-      </label>
       <div className="grid gap-3">
         {text('price', form.twoSizes ? t.admin.priceSmall : t.admin.price, { inputMode: 'decimal', dir: 'ltr' })}
         {form.twoSizes && text('priceLarge', t.admin.priceLarge, { inputMode: 'decimal', dir: 'ltr' })}

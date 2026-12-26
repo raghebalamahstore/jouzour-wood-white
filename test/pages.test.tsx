@@ -1,14 +1,16 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { readRoute } from '../shared/route';
 import type { Product } from '../shared/shop';
-import { starter } from '../shared/starter';
+import { starter, starterCategories } from '../shared/starter';
 import { App } from '../src/App';
 
-const open = (path: string, products: Product[] | null = starter) => {
+const open = (path: string, products: Product[] | null = starter, admin = false) => {
   history.replaceState(null, '', path);
-  return render(<App route={readRoute(location.pathname)} first={products} />);
+  return render(
+    <App route={readRoute(location.pathname, admin)} first={products && { products, categories: starterCategories }} />,
+  );
 };
 const whatsapp = () => {
   const link = screen.getByRole('link', { name: /Order on WhatsApp|اطلب عبر واتساب/ }) as HTMLAnchorElement;
@@ -24,7 +26,7 @@ beforeEach(() => {
   vi.stubGlobal('scrollTo', () => {});
   vi.stubGlobal('fetch', async (path: string, options?: RequestInit) => {
     calls.push({ method: options?.method ?? 'GET', path, body: JSON.parse((options?.body as string) ?? '{}') });
-    if (path === '/api/products') return Response.json(starter);
+    if (path === '/api/catalog') return Response.json({ products: starter, categories: starterCategories });
     if (path === '/api/admin/login') signedIn = calls.at(-1)?.body.password === 'right';
     return signedIn
       ? Response.json({})
@@ -36,9 +38,9 @@ afterEach(cleanup);
 test('home: lamps alone, knife blocks under the boards, three separate sections', () => {
   open('/en');
   const titles = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-  expect(titles.slice(0, 5)).toEqual(['Lamps', 'Kitchen', 'Clocks', 'Decor', 'Rackets']);
+  expect(titles.slice(0, 5)).toEqual(['Lamps', 'Boards', 'Clocks', 'Decor', 'Rackets']);
   const parts = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
-  expect(parts.indexOf('Cutting boards')).toBeLessThan(parts.indexOf('Knife blocks'));
+  expect(parts.indexOf('Whale tail board')).toBeLessThan(parts.indexOf('Knife blocks'));
   expect(screen.getByText(/There is no delivery/)).toBeTruthy();
 });
 
@@ -55,7 +57,7 @@ test('a lamp is one of a kind and has no size', () => {
   open('/pieces/axe-lamp');
   expect(screen.getByText('قطعة وحيدة')).toBeTruthy();
   expect(screen.queryByRole('radio')).toBeNull();
-  expect(whatsapp()).toContain('أباجورة الفأس');
+  expect(whatsapp()).toContain('لمبة الفأس');
   expect(whatsapp()).not.toContain('المقاس');
 });
 
@@ -68,12 +70,29 @@ test('a sold or unavailable piece cannot be ordered', () => {
   }
 });
 
+test('every piece in the list has a price line and an order button, but not when it is sold', () => {
+  open(
+    '/en/pieces',
+    change('axe-lamp', { state: 'sold' }).map((p) => (p.id === 'couple' ? { ...p, price: 2000 } : p)),
+  );
+  const row = (name: string) => within(screen.getByRole('heading', { name }).closest('li')!);
+  expect(row('The hug').getByText('$20')).toBeTruthy();
+  expect(row('The hug').getByRole('link', { name: 'Order: The hug' }).getAttribute('href')).toContain('wa.me');
+  expect(row('Wooden racket').getByText('Ask for the price')).toBeTruthy();
+  // A board needs its size first
+  expect(row('Leaf board').getByRole('link', { name: 'Order: Leaf board' }).getAttribute('href')).toBe(
+    '/en/pieces/leaf-board',
+  );
+  expect(row('Axe lamp').queryByRole('link', { name: /Order/ })).toBeNull();
+  expect(screen.getAllByRole('link', { name: /^Order: / })).toHaveLength(35);
+});
+
 test('the list shows one section, or says that it is empty', () => {
-  open('/en/pieces?show=kitchen');
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Kitchen');
+  open('/en/pieces?show=board');
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Boards');
   expect(screen.queryByText('Axe lamp')).toBeNull();
   cleanup();
-  open('/en/pieces?show=rackets', []);
+  open('/en/pieces?show=racket', []);
   expect(screen.getByText(/no pieces here/)).toBeTruthy();
 });
 
@@ -87,7 +106,7 @@ test('unknown pages, and a list that comes later', async () => {
 
 test('admin: sign in, mark as sold, ask before deleting', async () => {
   signedIn = false;
-  open('/en/admin');
+  open('/en/workshop-7k2m9q', starter, true);
   const type = async (password: string) => {
     fireEvent.change(await screen.findByLabelText('Password'), { target: { value: password } });
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
@@ -109,7 +128,7 @@ test('admin: sign in, mark as sold, ask before deleting', async () => {
 });
 
 test('admin: a new piece needs a photo, and prices can have Arabic digits', async () => {
-  open('/en/admin');
+  open('/en/workshop-7k2m9q', starter, true);
   fireEvent.click(await screen.findByRole('button', { name: 'Add a piece' }));
   fireEvent.click(screen.getByRole('button', { name: 'Save piece' }));
   expect(screen.getByRole('alert').textContent).toMatch(/Choose a photo/);
@@ -130,4 +149,53 @@ test('admin: a new piece needs a photo, and prices can have Arabic digits', asyn
       twoSizes: true,
     }),
   );
+});
+
+test('customers do not see an empty category', () => {
+  open(
+    '/en/pieces',
+    starter.filter((p) => p.type !== 'racket'),
+  );
+  expect(screen.getByRole('link', { name: 'Clocks' })).toBeTruthy();
+  expect(screen.queryByText('Rackets')).toBeNull();
+});
+
+test('admin: rename, add, move and delete categories', async () => {
+  open('/en/workshop-7k2m9q', starter, true);
+  fireEvent.click(await screen.findByRole('button', { name: 'Categories' }));
+  const last = () => calls.filter((c) => c.method !== 'GET').at(-1);
+  const row = (name: string) => within(screen.getByRole('heading', { name }).closest('li')!);
+
+  fireEvent.click(row('Clocks').getByRole('button', { name: 'Edit' }));
+  fireEvent.change(screen.getByLabelText(/Name in English/), { target: { value: 'Wall clocks' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save category' }));
+  await screen.findByText('Saved');
+  expect(last()).toMatchObject({
+    method: 'PUT',
+    path: '/api/admin/categories/clock',
+    body: { name: { en: 'Wall clocks' }, under: null },
+  });
+
+  fireEvent.click(screen.getByRole('button', { name: 'Add a category' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save category' }));
+  expect(screen.getByRole('alert').textContent).toBe('Write the name.');
+  fireEvent.change(screen.getByLabelText(/Name in Arabic/), { target: { value: 'كراسي' } });
+  fireEvent.click(screen.getByRole('radio', { name: 'Below Lamps' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save category' }));
+  await screen.findByText('Saved');
+  expect(last()).toMatchObject({
+    method: 'POST',
+    path: '/api/admin/categories',
+    body: { name: { ar: 'كراسي' }, under: 'lamp' },
+  });
+
+  // The first cannot go higher. Boards takes its knife blocks along
+  fireEvent.click(screen.getByRole('button', { name: 'Move Lamps up' }));
+  expect(last()?.method).toBe('POST');
+  fireEvent.click(screen.getByRole('button', { name: 'Move Boards down' }));
+  await waitFor(() => expect(last()?.body.ids).toEqual(['lamp', 'clock', 'knives', 'board', 'decor', 'racket']));
+
+  fireEvent.click(row('Decor').getByRole('button', { name: 'Delete' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Yes, delete it' }));
+  await waitFor(() => expect(last()).toMatchObject({ method: 'DELETE', path: '/api/admin/categories/decor' }));
 });

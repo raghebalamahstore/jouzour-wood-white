@@ -1,4 +1,4 @@
-import { Product, SectionId, sections, shop, whatsapp } from '../shared/shop';
+import { Catalog, inLanguage, Product, Section, sections, shop, whatsapp } from '../shared/shop';
 import { Card, Grid } from './Card';
 import { roots } from './drawings';
 import { Lamp } from './Lamp';
@@ -6,21 +6,22 @@ import { usePage } from './page';
 
 const widths = [5, 2.6, 1.3];
 
-export function Home({ products }: { products: Product[] }) {
-  const { t, to } = usePage();
-  const of = (type: Product['type']) => {
-    const list = products.filter((p) => p.type === type);
-    // What people can still buy comes first
-    return [...list.filter((p) => p.state === 'available'), ...list.filter((p) => p.state !== 'available')];
-  };
-  const lamps = of('lamp');
-  const boards = of('board');
-  const knives = of('knives');
-  const all = (id: SectionId, count: number) => (
-    <a className="link" href={to('/pieces') + `?show=${id}`}>
-      {t.seeAll(count)}
-    </a>
-  );
+// What people can still buy comes first
+const sorted = (list: Product[]) => [
+  ...list.filter((p) => p.state === 'available'),
+  ...list.filter((p) => p.state !== 'available'),
+];
+
+export function Home({ products, categories }: Catalog) {
+  const { language, t, to } = usePage();
+  const filled = sections(categories)
+    .map((section) => ({
+      ...section,
+      pieces: section.ids.flatMap((id) => sorted(products.filter((p) => p.type === id))),
+    }))
+    .filter((section) => section.pieces.length > 0);
+  // The first one is big, the second one has rows, and the others stand side by side
+  const [first, second, ...others] = filled;
 
   return (
     <>
@@ -35,13 +36,13 @@ export function Home({ products }: { products: Product[] }) {
         <Lamp t={t} />
       </section>
 
-      {lamps.length > 0 && (
-        <section className="wrap pt-16 md:pt-24" aria-labelledby="lamps">
-          <SectionHead id="lamps">{all('lamps', lamps.length)}</SectionHead>
+      {first && (
+        <section className="wrap pt-16 md:pt-24" aria-labelledby={first.category.id}>
+          <SectionHead section={first} count={first.pieces.length} />
           <div className="grid gap-x-6 gap-y-8 md:grid-cols-2">
-            <Card product={lamps[0]} big />
+            <Card product={first.pieces[0]} big />
             <ul className="grid grid-cols-2 content-between gap-x-4 gap-y-8 md:gap-x-6">
-              {lamps.slice(1, 5).map((product) => (
+              {first.pieces.slice(1, 5).map((product) => (
                 <li key={product.id}>
                   <Card product={product} />
                 </li>
@@ -51,35 +52,45 @@ export function Home({ products }: { products: Product[] }) {
         </section>
       )}
 
-      {boards.length + knives.length > 0 && (
-        <section className="mt-16 bg-tint py-16 md:mt-24 md:py-24" aria-labelledby="kitchen">
+      {second && (
+        <section className="mt-16 bg-tint py-16 md:mt-24 md:py-24" aria-labelledby={second.category.id}>
           <div className="wrap">
-            <SectionHead id="kitchen">{all('kitchen', boards.length + knives.length)}</SectionHead>
-            {boards.length > 0 && <h3 className="mb-5 text-2xl">{t.types.board}</h3>}
-            <Grid products={boards.slice(0, 4)} row />
-            {knives.length > 0 && <h3 className="mt-12 mb-5 text-2xl">{t.types.knives}</h3>}
-            <Grid products={knives.slice(0, 4)} row />
+            <SectionHead section={second} count={second.pieces.length} />
+            {[second.category, ...second.below].map((part) => {
+              const some = second.pieces.filter((p) => p.type === part.id);
+              return (
+                some.length > 0 && (
+                  <div key={part.id} className="not-last:mb-12">
+                    {part !== second.category && <h3 className="mb-5 text-2xl">{inLanguage(part.name, language)}</h3>}
+                    <Grid products={some.slice(0, 4)} row />
+                  </div>
+                )
+              );
+            })}
           </div>
         </section>
       )}
 
-      <div className="wrap grid gap-x-6 gap-y-16 pt-16 md:grid-cols-3 md:pt-24">
-        {(['clocks', 'decor', 'rackets'] as const).map((id) => {
-          const list = sections.find((s) => s.id === id)!.types.flatMap(of);
-          return (
-            list.length > 0 && (
-              <section key={id} aria-labelledby={id} className="grid content-start">
-                <h2 id={id} className="text-3xl">
-                  {t.sections[id].name}
-                </h2>
-                <p className="mt-2 mb-5 text-quiet">{t.sections[id].text}</p>
-                <Card product={list[0]} />
-                {list.length > 1 && <p className="mt-1">{all(id, list.length)}</p>}
-              </section>
-            )
-          );
-        })}
-      </div>
+      {others.length > 0 && (
+        <div className="wrap grid gap-x-6 gap-y-16 pt-16 md:grid-cols-3 md:pt-24">
+          {others.map(({ category, pieces }) => (
+            <section key={category.id} aria-labelledby={category.id} className="grid content-start">
+              <h2 id={category.id} className="text-3xl wrap-break-word">
+                {inLanguage(category.name, language)}
+              </h2>
+              <p className="mt-2 mb-5 text-quiet">{inLanguage(category.text, language)}</p>
+              <Card product={pieces[0]} />
+              {pieces.length > 1 && (
+                <p className="mt-1">
+                  <a className="link" href={`${to('/pieces')}?show=${category.id}`}>
+                    {t.seeAll(pieces.length)}
+                  </a>
+                </p>
+              )}
+            </section>
+          ))}
+        </div>
+      )}
 
       <section className="wrap pt-16 md:pt-24" aria-labelledby="how">
         <h2 id="how" className="text-3xl md:text-5xl">
@@ -123,17 +134,19 @@ export function Home({ products }: { products: Product[] }) {
   );
 }
 
-function SectionHead({ id, children }: { id: SectionId; children?: React.ReactNode }) {
-  const { t } = usePage();
+function SectionHead({ section: { category }, count }: { section: Section; count: number }) {
+  const { language, t, to } = usePage();
   return (
     <div className="mb-8 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-      <div>
-        <h2 id={id} className="text-3xl md:text-5xl">
-          {t.sections[id].name}
+      <div className="min-w-0">
+        <h2 id={category.id} className="text-3xl wrap-break-word md:text-5xl">
+          {inLanguage(category.name, language)}
         </h2>
-        <p className="mt-2 max-w-md text-quiet">{t.sections[id].text}</p>
+        <p className="mt-2 max-w-md text-quiet">{inLanguage(category.text, language)}</p>
       </div>
-      {children}
+      <a className="link" href={`${to('/pieces')}?show=${category.id}`}>
+        {t.seeAll(count)}
+      </a>
     </div>
   );
 }

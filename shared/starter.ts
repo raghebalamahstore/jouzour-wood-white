@@ -1,4 +1,4 @@
-import type { Product } from './shop';
+import { Category, hasSizes, isLamp, Product } from './shop';
 
 // The pieces the website starts with. They go into the database once. After that, change them on the admin page
 type Row = [id: string, type: Product['type'], arName: string, enName: string, arText: string, enText: string];
@@ -7,7 +7,7 @@ const rows: Row[] = [
   [
     'ring-lamp',
     'lamp',
-    'أباجورة حلقة الجذع',
+    'لمبة حلقة الجذع',
     'Trunk ring lamp',
     'حلقة من جذع بقشره، مرصوفة من الداخل بحصى أبيض.',
     'A ring of trunk with its bark still on, lined inside with white pebbles.',
@@ -15,7 +15,7 @@ const rows: Row[] = [
   [
     'axe-lamp',
     'lamp',
-    'أباجورة الفأس',
+    'لمبة الفأس',
     'Axe lamp',
     'فأس مغروسة في جذع، والحبل يلتف على مقبضها حتى المصباح.',
     'An axe stuck in a log. Rope winds up its handle to the bulb.',
@@ -23,7 +23,7 @@ const rows: Row[] = [
   [
     'cage-lamp',
     'lamp',
-    'أباجورة الغصن والقفص',
+    'لمبة الغصن والقفص',
     'Branch and cage lamp',
     'غصن طبيعي يحمل مصباحاً داخل قفص معدني أسود.',
     'A natural branch holds a bulb inside a black wire cage.',
@@ -31,7 +31,7 @@ const rows: Row[] = [
   [
     'rope-friends',
     'lamp',
-    'أباجورة الصديقين',
+    'لمبة الصديقين',
     'The two friends lamp',
     'شخصيتان من الخشب بأذرع وأرجل من الحبل، تجلسان على حافة الرف.',
     'Two wooden figures with rope arms and legs. They sit on the edge of a shelf.',
@@ -39,7 +39,7 @@ const rows: Row[] = [
   [
     'stone-lamp',
     'lamp',
-    'أباجورة الحجر والخشب',
+    'لمبة الحجر والخشب',
     'Stone and wood lamp',
     'حجارة فوق بعضها بجانب ذراع خشبية منحنية، تحت غطاء من القماش.',
     'Stacked stones beside a curved wooden arm, under a fabric shade.',
@@ -47,7 +47,7 @@ const rows: Row[] = [
   [
     'block-lamp',
     'lamp',
-    'أباجورة الخشب المحروق',
+    'لمبة الخشب المحروق',
     'Burnt block lamp',
     'كتلة خشب محروقة داكنة، مع مفتاح معدني صغير.',
     'A block of dark, burnt wood with a small metal switch.',
@@ -55,7 +55,7 @@ const rows: Row[] = [
   [
     'bent-branch-lamp',
     'lamp',
-    'أباجورة الغصن المنحني',
+    'لمبة الغصن المنحني',
     'Bent branch lamp',
     'غصن منحنٍ ملفوف بحبل سميك، والمصباح يتدلى من طرفه.',
     'A bent branch wrapped in thick rope. The bulb hangs from its tip.',
@@ -63,7 +63,7 @@ const rows: Row[] = [
   [
     'tube-lamp',
     'lamp',
-    'أباجورة اللوح والمصباح الطويل',
+    'لمبة اللوح والمصباح الطويل',
     'Plank and tube lamp',
     'لوح سميك واقف، ومصباح طويل بخيط ضوء ملتف.',
     'A thick standing plank and a long bulb with a curling thread of light.',
@@ -71,7 +71,7 @@ const rows: Row[] = [
   [
     'forked-lamp',
     'lamp',
-    'أباجورة الغصن المتفرع',
+    'لمبة الغصن المتفرع',
     'Forked branch lamp',
     'غصن متفرع يحمل المصباح في وسطه، فوق قاعدة داكنة.',
     'A forked branch holds the bulb in its middle, on a dark base.',
@@ -79,7 +79,7 @@ const rows: Row[] = [
   [
     'laced-lamp',
     'lamp',
-    'أباجورة رباط الحبل',
+    'لمبة رباط الحبل',
     'Laced block lamp',
     'حبل مخيّط في الخشب المحروق مثل رباط الحذاء.',
     'Rope laced through burnt wood like a boot.',
@@ -87,7 +87,7 @@ const rows: Row[] = [
   [
     'rope-lamp',
     'lamp',
-    'أباجورة الحبل',
+    'لمبة الحبل',
     'Rope lamp',
     'غصن وحبل سميك معقود، والمصباح يتدلى منه.',
     'A branch and thick knotted rope, with the bulb hanging down.',
@@ -95,7 +95,7 @@ const rows: Row[] = [
   [
     'trunk-lamp',
     'lamp',
-    'أباجورة الجذع',
+    'لمبة الجذع',
     'Trunk lamp',
     'جذع واقف بشكله الطبيعي، والمصباح بين فرعيه.',
     'A trunk left in its own shape, with the bulb between its two arms.',
@@ -103,7 +103,7 @@ const rows: Row[] = [
   [
     'half-log-lamp',
     'lamp',
-    'أباجورة نصف الجذع',
+    'لمبة نصف الجذع',
     'Half log lamp',
     'نصف جذع بقشره ومصباح واحد فوقه.',
     'Half a log with its bark on, and one bulb on top.',
@@ -111,7 +111,7 @@ const rows: Row[] = [
   [
     'brick-lamp',
     'lamp',
-    'أباجورة القرميد',
+    'لمبة القرميد',
     'Brick lamp',
     'قطعة خشب بحوافها الطبيعية فوق حجر قرميد قديم، مع غطاء قماش.',
     'Wood with its natural edge on an old brick, under a fabric shade.',
@@ -119,7 +119,7 @@ const rows: Row[] = [
   [
     'whale-board',
     'board',
-    'لوح ذيل الحوت',
+    'طبلية ذيل الحوت',
     'Whale tail board',
     'مقبض على شكل ذيل حوت، ومجرى حول الحافة للعصارة.',
     'A handle shaped like a whale tail, and a groove around the edge for juice.',
@@ -127,7 +127,7 @@ const rows: Row[] = [
   [
     'leaf-board',
     'board',
-    'لوح الأوراق',
+    'طبلية الأوراق',
     'Leaf board',
     'مقبض على شكل غصن بثلاث أوراق.',
     'A handle shaped like a twig with three leaves.',
@@ -135,7 +135,7 @@ const rows: Row[] = [
   [
     'swan-board',
     'board',
-    'لوح البجعة',
+    'طبلية البجعة',
     'Swan board',
     'مقبض ينحني مثل رقبة بجعة.',
     'A handle that bends like the neck of a swan.',
@@ -143,15 +143,15 @@ const rows: Row[] = [
   [
     'round-board',
     'board',
-    'لوح دائري',
+    'طبلية دائرية',
     'Round board',
-    'لوح دائري بمقبض حلقة، ومجرى حول الحافة للعصارة.',
+    'طبلية دائرية بمقبض حلقة، ومجرى حول الحافة للعصارة.',
     'A round board with a ring handle and a groove around the edge for juice.',
   ],
   [
     'paddle-board',
     'board',
-    'لوح المجداف',
+    'طبلية المجداف',
     'Paddle board',
     'خطوط خشب داكنة، وحبل للتعليق، ومجرى للعصارة.',
     'Dark stripes in the wood, a rope to hang it and a groove for juice.',
@@ -159,7 +159,7 @@ const rows: Row[] = [
   [
     'heart-board',
     'board',
-    'لوح المقبض المفتوح',
+    'طبلية المقبض المفتوح',
     'Open handle board',
     'مقبض واسع مفتوح، وحافة علوية منحوتة.',
     'A wide open handle and a carved top edge.',
@@ -167,7 +167,7 @@ const rows: Row[] = [
   [
     'loop-board',
     'board',
-    'لوح الحلقة الطويلة',
+    'طبلية الحلقة الطويلة',
     'Long loop board',
     'مقبض طويل على شكل حلقة، للحمل أو التعليق.',
     'A long loop handle, to carry it or hang it.',
@@ -175,7 +175,7 @@ const rows: Row[] = [
   [
     'twig-board',
     'board',
-    'لوح الغصن',
+    'طبلية الغصن',
     'Twig board',
     'مقبض على شكل غصن صغير فوق سطح عريض.',
     'A handle shaped like a small branch, on a wide board.',
@@ -183,7 +183,7 @@ const rows: Row[] = [
   [
     'wave-board',
     'board',
-    'لوح الموجة',
+    'طبلية الموجة',
     'Wave board',
     'مقبض حلقة، وحافة علوية ترتفع مثل موجة.',
     'A loop handle and a top edge that rises like a wave.',
@@ -191,7 +191,7 @@ const rows: Row[] = [
   [
     'bird-board',
     'board',
-    'لوح العصفور',
+    'طبلية العصفور',
     'Bird board',
     'مقبض ينحني وينتهي برأس عصفور.',
     'A curved handle that ends in the head of a bird.',
@@ -199,7 +199,7 @@ const rows: Row[] = [
   [
     'slot-board',
     'board',
-    'لوح بمقبض مفرّغ',
+    'طبلية بمقبض مفرّغ',
     'Slot handle board',
     'مقبض مفرّغ في الأعلى، ومجرى حول الحافة للعصارة.',
     'A handle cut into the top and a groove around the edge for juice.',
@@ -207,17 +207,17 @@ const rows: Row[] = [
   [
     'slim-board',
     'board',
-    'لوح نحيف بمقبض مفرّغ',
+    'طبلية نحيفة بمقبض مفرّغ',
     'Slim slot handle board',
-    'المقبض المفرّغ نفسه على لوح أنحف.',
+    'المقبض المفرّغ نفسه على طبلية أنحف.',
     'The same slot handle on a slimmer board.',
   ],
   [
     'plain-board',
     'board',
-    'لوح سادة',
+    'طبلية سادة',
     'Plain board',
-    'لوح بسيط من دون مقبض، وختم جذور في زاويته.',
+    'طبلية بسيطة من دون مقبض، وختم جذور في زاويتها.',
     'A simple board without a handle, with the Jouzour mark in its corner.',
   ],
   [
@@ -305,8 +305,42 @@ export const starter: Product[] = rows.map(([id, type, ar, en, arText, enText]) 
   focus: focus[id] ?? 50,
   state: 'available',
   // Every lamp is one of a kind
-  kind: type === 'lamp' ? 'one' : null,
-  twoSizes: type === 'board',
+  kind: isLamp(type) ? 'one' : null,
+  twoSizes: hasSizes(type),
   price: null,
   priceLarge: null,
 }));
+
+const category = (
+  id: string,
+  ar: string,
+  en: string,
+  arText = '',
+  enText = '',
+  under: string | null = null,
+): Category => ({
+  id,
+  name: { ar, en },
+  text: { ar: arText, en: enText },
+  under,
+});
+export const starterCategories = [
+  category(
+    'lamp',
+    'اللمبات',
+    'Lamps',
+    'نصنع كل لمبة مرة واحدة فقط. عندما تُباع، لا تتكرر.',
+    'We make each lamp only once. When it is sold, it does not come back.',
+  ),
+  category(
+    'board',
+    'الطبليات',
+    'Boards',
+    'طبليات بمقاسين، وتحتها حوامل سكاكين من الجذوع.',
+    'Boards in two sizes, and under them knife blocks made from trunks.',
+  ),
+  category('knives', 'حوامل السكاكين', 'Knife blocks', '', '', 'board'),
+  category('clock', 'الساعات', 'Clocks', 'ساعات حائط من الخشب.', 'Wall clocks made of wood.'),
+  category('decor', 'الديكور', 'Decor', 'قطع صغيرة للرف والطاولة.', 'Small pieces for a shelf or a table.'),
+  category('racket', 'المضارب', 'Rackets', 'مضارب من الخشب. الصور قريباً.', 'Wooden rackets. Photos are coming.'),
+];

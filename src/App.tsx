@@ -1,6 +1,6 @@
 import { lazy, ReactNode, Suspense, useCallback, useEffect, useState } from 'react';
 import type { Route } from '../shared/route';
-import { address, Product, shop } from '../shared/shop';
+import { address, Catalog, shop } from '../shared/shop';
 import { Contact, Home } from './Home';
 import { Logo } from './Logo';
 import { LanguageContext, usePage } from './page';
@@ -9,15 +9,15 @@ import { Pieces } from './Pieces';
 
 const Admin = lazy(() => import('./Admin'));
 
-export function App({ route, first }: { route: Route; first: Product[] | null }) {
-  const [products, setProducts] = useState(first);
+export function App({ route, first }: { route: Route; first: Catalog | null }) {
+  const [catalog, setCatalog] = useState(first);
   const [failed, setFailed] = useState(false);
   const load = useCallback(async () => {
     setFailed(false);
     try {
-      const answer = await fetch('/api/products');
+      const answer = await fetch('/api/catalog');
       if (!answer.ok) throw new Error();
-      setProducts((await answer.json()) as Product[]);
+      setCatalog((await answer.json()) as Catalog);
     } catch {
       setFailed(true);
     }
@@ -30,17 +30,17 @@ export function App({ route, first }: { route: Route; first: Product[] | null })
   return (
     <LanguageContext value={route.language}>
       <Shell route={route}>
-        <Page route={route} products={products} failed={failed} load={load} />
+        <Page route={route} catalog={catalog} failed={failed} load={load} />
       </Shell>
     </LanguageContext>
   );
 }
 
-type PageProps = { route: Route; products: Product[] | null; failed: boolean; load: () => Promise<void> };
-function Page({ route, products, failed, load }: PageProps) {
+type PageProps = { route: Route; catalog: Catalog | null; failed: boolean; load: () => Promise<void> };
+function Page({ route, catalog, failed, load }: PageProps) {
   const { t, to } = usePage();
   if (route.page !== 'missing') {
-    if (failed && !products)
+    if (failed && !catalog)
       return (
         <div className="wrap py-24" role="alert">
           <p className="mb-6 text-2xl">{t.failed}</p>
@@ -49,17 +49,17 @@ function Page({ route, products, failed, load }: PageProps) {
           </button>
         </div>
       );
-    if (!products) return <p className="wrap py-24 text-quiet">{t.loading}</p>;
-    if (route.page === 'home') return <Home products={products} />;
-    if (route.page === 'pieces') return <Pieces products={products} />;
+    if (!catalog) return <p className="wrap py-24 text-quiet">{t.loading}</p>;
+    if (route.page === 'home') return <Home {...catalog} />;
+    if (route.page === 'pieces') return <Pieces {...catalog} />;
     if (route.page === 'admin')
       return (
         <Suspense fallback={<p className="wrap py-24 text-quiet">{t.loading}</p>}>
-          <Admin products={products} reload={load} />
+          <Admin {...catalog} reload={load} />
         </Suspense>
       );
-    const product = products.find((p) => p.id === route.id);
-    if (product) return <Piece product={product} products={products} />;
+    const product = catalog.products.find((p) => p.id === route.id);
+    if (product) return <Piece product={product} {...catalog} />;
   }
   return (
     <div className="wrap py-24">

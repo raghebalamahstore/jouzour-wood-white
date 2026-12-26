@@ -1,6 +1,6 @@
 # Jouzour Wood | جذور للأخشاب
 
-The website of Jouzour Wood in Aadloun, Lebanon. Arabic at `/`, English at `/en`, the admin page at `/admin`.
+The website of Jouzour Wood in Aadloun, Lebanon. Arabic at `/`, English at `/en`. The admin page has a secret address that the shop chooses.
 People order on WhatsApp. There are no customer accounts, no card payment and no delivery.
 
 ## Put it online (Cloudflare, free)
@@ -10,9 +10,14 @@ People order on WhatsApp. There are no customer accounts, no card payment and no
    - Build command: leave it empty
    - Deploy command: `npx wrangler deploy`
    - Project name: `jouzour-wood`. If you use another name, change `name` in `wrangler.jsonc` too
-3. Set the password for the admin page: open the project, then **Settings**, **Variables and Secrets**, **Add**.
-   Type **Secret**, name `ADMIN_PASSWORD`, and a password of 12 characters or more. Never write it in the code.
-4. Open `/admin` on the website and sign in.
+3. Open the project, then **Settings**, **Variables and Secrets**, **Add**. Add two of the type **Secret**:
+   - `ADMIN_PASSWORD`: a password of 12 characters or more
+   - `ADMIN_ADDRESS`: the secret end of the admin address, 8 characters or more. Only English letters, digits and `-`,
+     and not a word that people can guess. Without it there is no admin page at all
+
+   Never write them in the code or on GitHub.
+
+4. Open the website with your secret address at the end, like `https://the-website/your-secret-address`, and sign in.
 
 Cloudflare makes the database by itself at the first deploy. The first visit fills it with the 36 starting pieces.
 Every push to `main` updates the website. The pieces on the admin page stay as they are.
@@ -20,9 +25,13 @@ Every push to `main` updates the website. The pieces on the admin page stay as t
 ## The admin page
 
 - Three buttons for each piece: **Available**, **Sold**, **Unavailable**. Only available pieces can be ordered.
+- **Categories**: rename, add, move up or down, and delete empty ones. A category can be its own section or sit below
+  another one. Customers do not see an empty category.
 - Add, edit and delete pieces. Photos from a phone are made smaller before they are sent.
+- Only boards (طبليات) have sizes: small 39 × 22 cm and large 45 × 26 cm, each with its own price.
 - Leave the price empty and people are told to ask on WhatsApp.
 - After 5 wrong passwords, that visitor waits 15 minutes.
+- Did somebody learn the address? Set a new `ADMIN_ADDRESS` in Cloudflare.
 - Forgot the password? Set a new `ADMIN_PASSWORD` in Cloudflare. That also signs everyone out.
 
 ## Still to check with the shop
@@ -36,15 +45,15 @@ Every push to `main` updates the website. The pieces on the admin page stay as t
 
 ## Where things are
 
-| Change                                | File                                 |
-| ------------------------------------- | ------------------------------------ |
-| Phone, Instagram, place, board sizes  | `shared/shop.ts`                     |
-| Texts of the website                  | `src/text.ts`                        |
-| Titles for Google and WhatsApp        | `shared/titles.ts`                   |
-| The pieces of the first day           | `shared/starter.ts`, `public/photos` |
-| Colors and fonts                      | `src/style.css`                      |
-| The 3D lamp                           | `src/lampScene.ts`, `src/Lamp.tsx`   |
-| Server: pages, admin sign-in, storage | `worker/`                            |
+| Change                                 | File                                 |
+| -------------------------------------- | ------------------------------------ |
+| Phone, Instagram, place, board sizes   | `shared/shop.ts`                     |
+| Texts of the website                   | `src/text.ts`                        |
+| Titles for Google and WhatsApp         | `shared/titles.ts`                   |
+| Pieces and categories of the first day | `shared/starter.ts`, `public/photos` |
+| Colors and fonts                       | `src/style.css`                      |
+| The 3D lamp                            | `src/lampScene.ts`, `src/Lamp.tsx`   |
+| Server: pages, admin sign-in, storage  | `worker/`                            |
 
 ## On your own computer
 
@@ -54,7 +63,8 @@ Needs Node.js 22 or newer.
 npm install
 ```
 
-Make a file `.dev.vars` with one line, `ADMIN_PASSWORD="a password for testing"`. It is never uploaded.
+Make a file `.dev.vars` with the line `ADMIN_PASSWORD="a password for testing"`,
+and a second line, `ADMIN_ADDRESS="an-address-for-testing"`. It is never uploaded.
 
 ```bash
 npm run dev
