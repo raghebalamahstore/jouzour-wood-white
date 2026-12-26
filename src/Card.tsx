@@ -1,4 +1,4 @@
-import { inLanguage, money, orderMessage, Product, whatsapp } from '../shared/shop';
+import { inLanguage, money, orderMessage, Product, similarMessage, whatsapp } from '../shared/shop';
 import { usePage } from './page';
 
 export function Tags({ product }: { product: Product }) {
@@ -16,7 +16,7 @@ export const priceText = (product: Product) => {
 };
 
 export function Card({ product, big = false }: { product: Product; big?: boolean }) {
-  const { language, t, to } = usePage();
+  const { language, info, t, to } = usePage();
   const name = inLanguage(product.name, language);
   const page = to(`/pieces/${product.id}`);
   const price = priceText(product);
@@ -50,12 +50,23 @@ export function Card({ product, big = false }: { product: Product; big?: boolean
           {...(product.twoSizes
             ? { href: page }
             : {
-                href: whatsapp(orderMessage(product, language, location.origin)),
+                href: whatsapp(info.phone, orderMessage(product, language, location.origin)),
                 target: '_blank',
                 rel: 'noopener',
               })}
         >
           {t.orderShort}
+        </a>
+      )}
+      {product.state === 'sold' && info.similar && (
+        <a
+          className="link mt-1 self-start"
+          aria-label={`${t.similar}: ${name}`}
+          href={whatsapp(info.phone, similarMessage(product, language, location.origin))}
+          target="_blank"
+          rel="noopener"
+        >
+          {t.similar}
         </a>
       )}
     </div>

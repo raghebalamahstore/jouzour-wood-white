@@ -1,5 +1,16 @@
 import { useState } from 'react';
-import { Category, inLanguage, money, orderMessage, priceOf, Product, sections, Size, whatsapp } from '../shared/shop';
+import {
+  Category,
+  inLanguage,
+  money,
+  orderMessage,
+  priceOf,
+  Product,
+  sections,
+  similarMessage,
+  Size,
+  whatsapp,
+} from '../shared/shop';
 import { Grid, Tags } from './Card';
 import { usePage } from './page';
 import { SizePicker } from './SizePicker';
@@ -13,7 +24,9 @@ export function Piece({
   products: Product[];
   categories: Category[];
 }) {
-  const { language, t, to } = usePage();
+  const { language, info, t, to } = usePage();
+  const photos = [product.photo, ...product.more];
+  const [photo, setPhoto] = useState(product.photo);
   const [size, setSize] = useState<Size>('small');
   const section = sections(categories).find((s) => s.ids.includes(product.type));
   const list = to('/pieces') + (section ? `?show=${section.category.id}` : '');
@@ -26,14 +39,32 @@ export function Piece({
   return (
     <div className="wrap pt-4 md:pt-8">
       <div className="grid items-start gap-x-12 gap-y-6 md:grid-cols-2">
-        <span className={`photo mx-auto w-fit ${free ? '' : 'gone'}`}>
-          <img
-            src={product.photo}
-            alt={inLanguage(product.name, language)}
-            className="max-h-[80svh] w-auto!"
-            style={{ viewTransitionName: `piece-${product.id}` }}
-          />
-        </span>
+        <div className="grid min-w-0 gap-3">
+          <span className={`photo mx-auto w-fit ${free ? '' : 'gone'}`}>
+            <img
+              src={photo}
+              alt={inLanguage(product.name, language)}
+              className="max-h-[80svh] w-auto!"
+              style={{ viewTransitionName: `piece-${product.id}` }}
+            />
+          </span>
+          {photos.length > 1 && (
+            <div className="flex flex-wrap justify-center gap-2">
+              {photos.map((address, i) => (
+                <button
+                  key={address}
+                  type="button"
+                  className="thumb"
+                  aria-label={t.photoOf(i + 1, photos.length)}
+                  aria-pressed={address === photo}
+                  onClick={() => setPhoto(address)}
+                >
+                  <img src={address} alt="" loading="lazy" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <div className="grid justify-items-start gap-5 md:sticky md:top-6">
           <div>
             {section && (
@@ -53,7 +84,10 @@ export function Piece({
               </p>
               <a
                 className="button max-sm:w-full"
-                href={whatsapp(orderMessage(product, language, location.origin, product.twoSizes ? size : undefined))}
+                href={whatsapp(
+                  info.phone,
+                  orderMessage(product, language, location.origin, product.twoSizes ? size : undefined),
+                )}
                 target="_blank"
                 rel="noopener"
               >
@@ -65,7 +99,20 @@ export function Piece({
             <>
               <Tags product={product} />
               <p className="text-lg">{product.state === 'sold' ? t.sold : t.gone}</p>
-              <a className="button" href={list}>
+              {product.state === 'sold' && info.similar && (
+                <>
+                  <p>{t.similarText}</p>
+                  <a
+                    className="button max-sm:w-full"
+                    href={whatsapp(info.phone, similarMessage(product, language, location.origin))}
+                    target="_blank"
+                    rel="noopener"
+                  >
+                    {t.similar}
+                  </a>
+                </>
+              )}
+              <a className="button second max-sm:w-full" href={list}>
                 {t.seeOthers}
               </a>
             </>

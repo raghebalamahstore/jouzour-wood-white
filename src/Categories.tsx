@@ -47,7 +47,7 @@ export function Choices<T extends string>({ label, options, value, onPick }: Cho
 }
 
 type Act = (method: string, path: string, body?: unknown) => Promise<string | null>;
-type Props = Catalog & {
+type Props = Omit<Catalog, 'info'> & {
   act: Act;
   explain: (problem: string) => string;
   note: string;

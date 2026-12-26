@@ -302,6 +302,7 @@ export const starter: Product[] = rows.map(([id, type, ar, en, arText, enText]) 
   name: { ar, en },
   text: { ar: arText, en: enText },
   photo: `/photos/${id}.webp`,
+  more: [],
   focus: focus[id] ?? 50,
   state: 'available',
   // Every lamp is one of a kind

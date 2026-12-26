@@ -51,6 +51,14 @@ async function change(request: Request, env: Env, path: string): Promise<Respons
       ? json({ error: result }, result === 'missing' ? 404 : result === 'full' ? 409 : 400)
       : json(result ?? {});
 
+  if (path === 'pictures' && method === 'POST') {
+    const body = (await request.json().catch(() => null)) as { photo?: unknown } | null;
+    return answer(await db.addPicture(env.DB, body?.photo));
+  }
+  if (path === 'info' && method === 'PUT') {
+    const checked = db.checkInfo(await request.json().catch(() => null));
+    return answer('error' in checked ? checked.error : await db.saveInfo(env.DB, checked.info));
+  }
   if (list === 'categories' && !part) {
     if (method === 'DELETE' && id) return answer(await db.removeCategory(env.DB, id));
     const body = await request.json().catch(() => null);
@@ -74,7 +82,7 @@ async function change(request: Request, env: Env, path: string): Promise<Respons
   if ((method === 'POST' && !id) || (method === 'PUT' && id && !part)) {
     const checked = db.checkProduct(body);
     if ('error' in checked) return json(checked, 400);
-    return answer(await db.save(env.DB, checked.product, checked.picture, id));
+    return answer(await db.save(env.DB, checked.product, id));
   }
   return json({ error: 'missing' }, 404);
 }

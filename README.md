@@ -29,6 +29,10 @@ Every push to `main` updates the website. The pieces on the admin page stay as t
   another one. Customers do not see an empty category.
 - Add, edit and delete pieces. Photos from a phone are made smaller before they are sent.
 - Only boards (طبليات) have sizes: small 39 × 22 cm and large 45 × 26 cm, each with its own price.
+- **Shop info**: the phone and WhatsApp number, Instagram, opening hours, the headline of the home page, and a notice
+  above every page, like "closed this week".
+- A piece can have up to 6 photos. The first one is shown in the lists.
+- A sold piece gets a button "I want one like it". Turn it off in **Shop info**.
 - Leave the price empty and people are told to ask on WhatsApp.
 - After 5 wrong passwords, that visitor waits 15 minutes.
 - Did somebody learn the address? Set a new `ADMIN_ADDRESS` in Cloudflare.
@@ -47,7 +51,7 @@ Every push to `main` updates the website. The pieces on the admin page stay as t
 
 | Change                                              | File                                                               |
 | --------------------------------------------------- | ------------------------------------------------------------------ |
-| Phone, Instagram, place, board sizes                | `shared/shop.ts`                                                   |
+| Name, place, map, board sizes                       | `shared/shop.ts`                                                   |
 | Texts of the website                                | `src/text.ts`                                                      |
 | Titles for Google and WhatsApp                      | `shared/titles.ts`                                                 |
 | Pieces and categories of the first day              | `shared/starter.ts`, `public/photos`                               |

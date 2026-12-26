@@ -1,9 +1,9 @@
 import { lazy, ReactNode, Suspense, useCallback, useEffect, useState } from 'react';
 import type { Route } from '../shared/route';
-import { address, Catalog, shop } from '../shared/shop';
+import { address, Catalog, inLanguage, shop, starterInfo } from '../shared/shop';
 import { Contact, Home } from './Home';
 import { Logo } from './Logo';
-import { LanguageContext, usePage } from './page';
+import { PageContext, usePage } from './page';
 import { Piece } from './Piece';
 import { Pieces } from './Pieces';
 import { roots } from './drawings';
@@ -30,11 +30,11 @@ export function App({ route, first }: { route: Route; first: Catalog | null }) {
   }, [first, load]);
 
   return (
-    <LanguageContext value={route.language}>
+    <PageContext value={{ language: route.language, info: catalog?.info ?? starterInfo }}>
       <Shell route={route}>
         <Page route={route} catalog={catalog} failed={failed} load={load} />
       </Shell>
-    </LanguageContext>
+    </PageContext>
   );
 }
 
@@ -75,7 +75,7 @@ function Page({ route, catalog, failed, load }: PageProps) {
 }
 
 function Shell({ route, children }: { route: Route; children: ReactNode }) {
-  const { language, t, to } = usePage();
+  const { language, info, t, to } = usePage();
   const other = language === 'ar' ? 'en' : 'ar';
   const link =
     'flex min-h-11 items-center font-medium underline-offset-8 hover:underline aria-[current]:underline decoration-2';
@@ -85,6 +85,11 @@ function Shell({ route, children }: { route: Route; children: ReactNode }) {
       <a href="#main" className="button absolute start-2 -top-24 z-10 focus:top-2">
         {t.skip}
       </a>
+      {inLanguage(info.notice, language) && (
+        <aside aria-label={t.notice} className="bg-ink px-4 py-2.5 text-center font-medium wrap-break-word text-page">
+          {inLanguage(info.notice, language)}
+        </aside>
+      )}
       <header className="wrap flex flex-wrap items-center gap-x-6 pt-3">
         <a href={to('/')} className="me-auto flex items-center gap-3" aria-label={shop.name[language]}>
           <Logo small className="size-16" />

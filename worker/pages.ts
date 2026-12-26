@@ -1,5 +1,5 @@
 import { readRoute } from '../shared/route';
-import { address, Catalog, inLanguage, Language, Product, shop } from '../shared/shop';
+import { address, Catalog, inLanguage, starterInfo, Language, Product, shop } from '../shared/shop';
 import { Theme, themes } from '../shared/theme';
 import { titles } from '../shared/titles';
 
@@ -17,6 +17,7 @@ export function document(shell: string, url: URL, list: Catalog | null, theme: T
   const missing = route.page === 'missing' || (route.page === 'piece' && list !== null && !product);
   const hidden = missing || route.page === 'admin';
   const page = missing ? 'missing' : route.page;
+  const info = list?.info ?? starterInfo;
   const words = titles[language];
   const title = product ? inLanguage(product.name, language) : words[page].title;
   const description = (product && inLanguage(product.text, language)) || words[page].description;
@@ -49,9 +50,9 @@ export function document(shell: string, url: URL, list: Catalog | null, theme: T
         alternateName: shop.name.ar,
         url: url.origin,
         image,
-        telephone: shop.phone.replace(/ /g, ''),
+        telephone: info.phone.replace(/ /g, ''),
         address: { '@type': 'PostalAddress', addressLocality: 'Aadloun', addressCountry: 'LB' },
-        sameAs: [`https://www.instagram.com/${shop.instagram}/`],
+        ...(info.instagram ? { sameAs: [`https://www.instagram.com/${info.instagram}/`] } : {}),
       }),
   ];
   // Functions, because a $ in a name means something in a plain replacement

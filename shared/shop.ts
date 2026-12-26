@@ -1,16 +1,56 @@
-// Facts about the shop. Change them here, and the whole website follows
+// Facts about the shop
 
 export type Language = 'ar' | 'en';
 export type Both = Record<Language, string>;
 
 export const shop = {
   name: { ar: 'جذور للأخشاب', en: 'Jouzour Wood' } as Both,
-  // Used for calls and for WhatsApp
-  phone: '+961 71 109 205',
-  instagram: 'jouzorwood',
   place: { ar: 'عدلون، لبنان', en: 'Aadloun, Lebanon' } as Both,
   map: 'https://www.google.com/maps/search/?api=1&query=Aadloun%2C+Lebanon',
 };
+
+// What the admin can change under "Shop info". This is what the website starts with
+export type Info = {
+  // For calls and for WhatsApp
+  phone: string;
+  // Empty: not shown. The same for the hours and the notice
+  instagram: string;
+  headline: Both;
+  lead: Both;
+  hours: Both;
+  // A line above every page, such as "closed this week"
+  notice: Both;
+  // People can ask for a piece like one that is sold
+  similar: boolean;
+};
+export const starterInfo: Info = {
+  phone: '+961 71 109 205',
+  instagram: 'jouzorwood',
+  headline: {
+    ar: 'لمبات وطبليات خشب، مصنوعة يدوياً في عدلون',
+    en: 'Wood lamps and boards, made by hand in Aadloun',
+  },
+  lead: {
+    ar: 'نبدأ من غصن أو جذر أو جذع، ونترك شكله كما كبر. اختر قطعتك واطلبها عبر واتساب.',
+    en: 'We start with a branch, a root or a trunk, and keep the shape it grew into. Choose your piece and order it on WhatsApp.',
+  },
+  hours: { ar: '', en: '' },
+  notice: { ar: '', en: '' },
+  similar: true,
+};
+
+export const latinDigits = (text: string) => text.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660));
+
+// With the code of the country, or WhatsApp cannot find it. Lebanese numbers may come without it
+export function readPhone(typed: string): string | null {
+  const clean = latinDigits(typed)
+    .replace(/[\s().-]/g, '')
+    .replace(/^00/, '+');
+  if (/^\+[1-9]\d{7,14}$/.test(clean)) return clean.replace(/^\+961(\d{1,2})(\d{3})(\d{3})$/, '+961 $1 $2 $3');
+  if (/^961\d{7,8}$/.test(clean)) return readPhone(`+${clean}`);
+  if (/^(0\d{7,8}|[1-9]\d{6,7})$/.test(clean)) return readPhone(`+961${clean.replace(/^0/, '')}`);
+  return null;
+}
 
 // Every board comes in these two sizes, in centimetres
 export const sizes = {
@@ -47,6 +87,8 @@ export type Product = {
   text: Both;
   // Address of the picture on this website
   photo: string;
+  // More pictures of the same piece
+  more: string[];
   // Which part of a wide picture the lists show: 0 is its left edge, 100 its right edge
   focus: number;
   state: (typeof states)[number];
@@ -58,7 +100,10 @@ export type Product = {
   priceLarge: number | null;
 };
 
-export type Catalog = { products: Product[]; categories: Category[] };
+// More pictures than this make the page slow
+export const mostPhotos = 6;
+
+export type Catalog = { products: Product[]; categories: Category[]; info: Info };
 
 export const inLanguage = (text: Both, language: Language) => text[language] || text.ar || text.en;
 
@@ -66,8 +111,8 @@ export const home = (language: Language) => (language === 'ar' ? '/' : '/en');
 export const address = (language: Language, path: string) =>
   path === '/' ? home(language) : (language === 'ar' ? '' : '/en') + path;
 
-export const whatsapp = (message: string) =>
-  `https://wa.me/${shop.phone.replace(/\D/g, '')}?text=${encodeURIComponent(message)}`;
+export const whatsapp = (phone: string, message: string) =>
+  `https://wa.me/${phone.replace(/\D/g, '')}?text=${encodeURIComponent(message)}`;
 
 export const sizeText = (size: Size, language: Language) => {
   const { long, wide } = sizes[size];
@@ -92,6 +137,16 @@ export function orderMessage(product: Product, language: Language, origin: strin
   ]
     .filter(Boolean)
     .join('\n');
+}
+
+export function similarMessage(product: Product, language: Language, origin: string) {
+  const ar = language === 'ar';
+  return [
+    ar ? 'مرحباً، بيعت هذه القطعة، وأريد قطعة تشبهها:' : 'Hello, this piece is sold, and I would like one like it:',
+    inLanguage(product.name, language),
+    ar ? 'هل يمكن ذلك؟ وكم السعر؟' : 'Is that possible, and what is the price?',
+    origin + address(language, `/pieces/${product.id}`),
+  ].join('\n');
 }
 
 export function money(cents: number) {

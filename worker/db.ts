@@ -1,9 +1,20 @@
 import type { D1Database } from '@cloudflare/workers-types';
-import { Both, Catalog, Category, kinds, Product, states } from '../shared/shop';
+import {
+  Both,
+  Catalog,
+  Category,
+  Info,
+  kinds,
+  mostPhotos,
+  Product,
+  readPhone,
+  starterInfo,
+  states,
+} from '../shared/shop';
 import { starter, starterCategories } from '../shared/starter';
 
 const columns =
-  'id, type, name_ar, name_en, text_ar, text_en, photo, focus, state, kind, two_sizes, price, price_large';
+  'id, type, name_ar, name_en, text_ar, text_en, photo, focus, state, kind, two_sizes, price, price_large, more';
 type Row = {
   id: string;
   type: Product['type'];
@@ -18,6 +29,7 @@ type Row = {
   two_sizes: number;
   price: number | null;
   price_large: number | null;
+  more: string;
 };
 
 const values = (p: Product) => [
@@ -34,6 +46,7 @@ const values = (p: Product) => [
   Number(p.twoSizes),
   p.price,
   p.priceLarge,
+  JSON.stringify(p.more),
 ];
 const marks = columns.replace(/\w+/g, '?');
 
@@ -52,10 +65,22 @@ async function make(db: D1Database) {
     db.prepare(`CREATE TABLE IF NOT EXISTS categories (
       id TEXT PRIMARY KEY, name_ar TEXT NOT NULL, name_en TEXT NOT NULL,
       text_ar TEXT NOT NULL, text_en TEXT NOT NULL, under TEXT, place INTEGER NOT NULL)`),
+    db.prepare('CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)'),
     db.prepare('CREATE TABLE IF NOT EXISTS done (what TEXT PRIMARY KEY)'),
   ]);
   const { results } = await db.prepare('SELECT what FROM done').all<{ what: string }>();
   const finished = results.map((row) => row.what);
+  // The first versions had one picture for each piece. The pieces that are there stay as they are
+  if (!finished.includes('more pictures'))
+    await db
+      .batch([
+        db.prepare("ALTER TABLE products ADD COLUMN more TEXT NOT NULL DEFAULT '[]'"),
+        db.prepare("INSERT OR IGNORE INTO done (what) VALUES ('more pictures')"),
+      ])
+      // Another server was faster
+      .catch((error) => {
+        if (!/duplicate column/i.test(String(error))) throw error;
+      });
   // Once only: a piece that the admin deleted must not come back
   if (!finished.includes('starter')) await fill(db);
   if (!finished.includes('categories'))
@@ -114,9 +139,10 @@ export function ready(db: D1Database) {
 
 export async function catalog(db: D1Database): Promise<Catalog> {
   await ready(db);
-  const [pieces, parts] = await db.batch([
+  const [pieces, parts, settings] = await db.batch([
     db.prepare(`SELECT ${columns} FROM products ORDER BY place DESC`),
     db.prepare('SELECT * FROM categories ORDER BY place'),
+    db.prepare("SELECT value FROM settings WHERE name = 'info'"),
   ]);
   const categories = (parts.results as (Row & { under: string | null })[]).map((r) => ({
     id: r.id,
@@ -130,6 +156,7 @@ export async function catalog(db: D1Database): Promise<Catalog> {
     name: { ar: r.name_ar, en: r.name_en },
     text: { ar: r.text_ar, en: r.text_en },
     photo: r.photo,
+    more: JSON.parse(r.more) as string[],
     focus: r.focus,
     state: r.state,
     kind: r.kind,
@@ -137,7 +164,9 @@ export async function catalog(db: D1Database): Promise<Catalog> {
     price: r.price,
     priceLarge: r.price_large,
   }));
-  return { products, categories };
+  const saved = (settings.results as { value: string }[])[0]?.value;
+  const info: Info = { ...starterInfo, ...(saved ? (JSON.parse(saved) as Partial<Info>) : {}) };
+  return { products, categories, info };
 }
 
 export async function picture(db: D1Database, id: string) {
@@ -153,7 +182,8 @@ type Picture = { type: string; data: Uint8Array };
 const biggest = 1_500_000;
 
 // The type comes from the file itself, not from what the browser says
-function readPicture(address: string): Picture | null {
+function readPicture(address: unknown): Picture | null {
+  if (typeof address !== 'string') return null;
   const code = /^data:image\/[a-z]+;base64,([A-Za-z0-9+/]+=*)$/.exec(address)?.[1];
   if (!code || code.length > biggest * 1.4) return null;
   let letters: string;
@@ -170,7 +200,9 @@ function readPicture(address: string): Picture | null {
         ? 'image/webp'
         : null;
   if (!type || letters.length > biggest) return null;
-  return { type, data: Uint8Array.from(letters, (letter) => letter.charCodeAt(0)) };
+  const data = new Uint8Array(letters.length);
+  for (let i = 0; i < letters.length; i++) data[i] = letters.charCodeAt(i);
+  return { type, data };
 }
 
 const one = <T extends string>(list: readonly T[], value: unknown) => list.find((item) => item === value);
@@ -185,7 +217,9 @@ function checkBoth(value: unknown, longest: number): Both | null {
 const isPrice = (value: unknown): value is number | null =>
   value === null || (Number.isInteger(value) && (value as number) > 0 && (value as number) <= 10_000_000);
 
-type Checked = { error: string } | { product: Omit<Product, 'id'>; picture: Picture | null };
+type Checked = { error: string } | { product: Omit<Product, 'id'> };
+const isPhoto = (value: unknown): value is string =>
+  typeof value === 'string' && /^\/(photos|picture)\/[\w-]+(\.webp)?$/.test(value);
 
 export function checkProduct(body: unknown): Checked {
   const input = (body ?? {}) as Record<string, unknown>;
@@ -193,38 +227,49 @@ export function checkProduct(body: unknown): Checked {
   const text = checkBoth(input.text, 600);
   const state = checkState(input.state);
   const kind = input.kind === null ? null : one(kinds, input.kind);
-  const { type, twoSizes, price, priceLarge, focus, photo } = input;
+  const { type, twoSizes, price, priceLarge, focus, photo, more } = input;
   if (!name || !(name.ar || name.en)) return { error: 'name' };
   if (typeof type !== 'string' || !type) return { error: 'category' };
   if (!text || !state || kind === undefined || typeof twoSizes !== 'boolean') return { error: 'input' };
   if (!isPrice(price) || !isPrice(priceLarge)) return { error: 'price' };
   if (!Number.isInteger(focus) || (focus as number) < 0 || (focus as number) > 100) return { error: 'input' };
-  if (typeof photo !== 'string') return { error: 'photo' };
-  const picture = readPicture(photo);
-  if (!picture && !/^\/(photos|picture)\/[\w-]+(\.webp)?$/.test(photo)) return { error: 'photo' };
+  if (!isPhoto(photo)) return { error: 'photo' };
+  if (!Array.isArray(more) || more.length >= mostPhotos || !more.every(isPhoto)) return { error: 'photo' };
   return {
-    product: { name, text, type, state, kind, twoSizes, price, priceLarge, focus: focus as number, photo },
-    picture,
+    product: { name, text, type, state, kind, twoSizes, price, priceLarge, focus: focus as number, photo, more },
   };
 }
 
 // Pictures that the admin uploaded and that no piece uses any more
 const clean = (db: D1Database) =>
-  db.prepare("DELETE FROM pictures WHERE '/picture/' || id NOT IN (SELECT photo FROM products)");
+  db.prepare(
+    `DELETE FROM pictures WHERE NOT EXISTS
+     (SELECT 1 FROM products WHERE photo = '/picture/' || pictures.id OR instr(more, '/picture/' || pictures.id) > 0)`,
+  );
 
-export async function save(db: D1Database, input: Omit<Product, 'id'>, picture: Picture | null, id?: string) {
+// One by one, before the piece itself, so no message is too big for the server
+export async function addPicture(db: D1Database, input: unknown) {
+  const picture = readPicture(input);
+  if (!picture) return 'photo';
+  await ready(db);
+  const id = crypto.randomUUID();
+  await db.prepare('INSERT INTO pictures (id, type, data) VALUES (?, ?, ?)').bind(id, picture.type, picture.data).run();
+  return { photo: `/picture/${id}` };
+}
+
+export async function save(db: D1Database, input: Omit<Product, 'id'>, id?: string) {
   await ready(db);
   if (!(await db.prepare('SELECT 1 FROM categories WHERE id = ?').bind(input.type).first())) return 'category';
   if (id && !(await db.prepare('SELECT 1 FROM products WHERE id = ?').bind(id).first())) return 'missing';
   const product: Product = { ...input, id: id ?? crypto.randomUUID().slice(0, 8) };
-  const work = [];
-  if (picture) {
-    const key = crypto.randomUUID();
-    product.photo = `/picture/${key}`;
-    work.push(
-      db.prepare('INSERT INTO pictures (id, type, data) VALUES (?, ?, ?)').bind(key, picture.type, picture.data),
-    );
+  const uploaded = [product.photo, ...product.more]
+    .filter((photo) => photo.startsWith('/picture/'))
+    .map((photo) => photo.slice(9));
+  if (uploaded.length) {
+    const found = await db.batch(uploaded.map((key) => db.prepare('SELECT 1 FROM pictures WHERE id = ?').bind(key)));
+    if (found.some((answer) => !answer.results.length)) return 'photo';
   }
+  const work = [];
   const [, ...rest] = values(product);
   const names = columns.split(', ').slice(1);
   work.push(
@@ -307,4 +352,36 @@ export async function removeCategory(db: D1Database, id: string) {
     .run();
   if (gone.meta.changes) return null;
   return (await db.prepare('SELECT 1 FROM categories WHERE id = ?').bind(id).first()) ? 'full' : 'missing';
+}
+
+export function checkInfo(body: unknown): { error: string } | { info: Info } {
+  const input = (body ?? {}) as Record<string, unknown>;
+  const phone = typeof input.phone === 'string' ? readPhone(input.phone) : null;
+  if (!phone) return { error: 'phone' };
+  // The name, with or without @, or the whole link
+  const instagram =
+    typeof input.instagram === 'string'
+      ? input.instagram
+          .trim()
+          .replace(/^(https?:\/\/)?(www\.)?instagram\.com\//i, '')
+          .replace(/^@/, '')
+          .replace(/[/?].*$/, '')
+      : null;
+  if (instagram === null || !/^[\w.]{0,30}$/.test(instagram)) return { error: 'instagram' };
+  const headline = checkBoth(input.headline, 100);
+  const lead = checkBoth(input.lead, 300);
+  const hours = checkBoth(input.hours, 120);
+  const notice = checkBoth(input.notice, 160);
+  if (!headline || !lead || !hours || !notice || typeof input.similar !== 'boolean') return { error: 'input' };
+  if (!headline.ar && !headline.en) return { error: 'headline' };
+  return { info: { phone, instagram, headline, lead, hours, notice, similar: input.similar } };
+}
+
+export async function saveInfo(db: D1Database, info: Info) {
+  await ready(db);
+  await db
+    .prepare("INSERT INTO settings (name, value) VALUES ('info', ?1) ON CONFLICT (name) DO UPDATE SET value = ?1")
+    .bind(JSON.stringify(info))
+    .run();
+  return info;
 }

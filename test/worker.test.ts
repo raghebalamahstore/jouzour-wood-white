@@ -2,7 +2,16 @@
 import { existsSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
-import { Catalog, orderMessage, Product, sections, whatsapp } from '../shared/shop';
+import {
+  Catalog,
+  orderMessage,
+  Product,
+  readPhone,
+  sections,
+  similarMessage,
+  starterInfo,
+  whatsapp,
+} from '../shared/shop';
 import { starter, starterCategories } from '../shared/starter';
 import worker, { Env } from '../worker/index';
 
@@ -12,7 +21,10 @@ const secret = 'workshop-7k2m9q';
 const page =
   '<html lang="ar" dir="rtl"><head><meta name="theme-color" content="#ffffff"><!--head--></head><body><!--data--></body></html>';
 const png = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]).toString('base64')}`;
-const lamp = { ...starter[0], id: undefined, name: { ar: 'جديدة', en: 'New' }, photo: png };
+const lamp = { ...starter[0], id: undefined, name: { ar: 'جديدة', en: 'New' } };
+
+const upload = async (cookie: string, photo: unknown = png) =>
+  ((await (await ask('/api/admin/pictures', { body: { photo }, cookie })).json()) as { photo: string }).photo;
 
 let proxy: Awaited<ReturnType<typeof getPlatformProxy<{ DB: Env['DB'] }>>>;
 let env: Env;
@@ -30,7 +42,7 @@ beforeAll(async () => {
 });
 afterAll(() => proxy.dispose());
 beforeEach(async () => {
-  for (const table of ['products', 'categories', 'pictures', 'tries', 'done'])
+  for (const table of ['products', 'categories', 'settings', 'pictures', 'tries', 'done'])
     await proxy.env.DB.prepare(`DROP TABLE IF EXISTS ${table}`).run();
   env = {
     DB: freshServer(),
@@ -102,6 +114,8 @@ test('visitors cannot change anything', async () => {
     ['/api/admin/products/axe-lamp', 'DELETE', {}],
     ['/api/admin/categories', 'POST', { name: { ar: 'x', en: '' }, text: { ar: '', en: '' }, under: null }],
     ['/api/admin/categories/clock', 'DELETE', {}],
+    ['/api/admin/pictures', 'POST', { photo: png }],
+    ['/api/admin/info', 'PUT', starterInfo],
     ['/api/admin/me', 'GET', undefined],
   ] as const) {
     expect((await ask(path, { method, body })).status, path).toBe(401);
@@ -112,7 +126,7 @@ test('visitors cannot change anything', async () => {
 
 test('the admin adds, changes, sells and deletes a piece', async () => {
   const cookie = await signIn();
-  const made = await ask('/api/admin/products', { body: lamp, cookie });
+  const made = await ask('/api/admin/products', { body: { ...lamp, photo: await upload(cookie) }, cookie });
   expect(made.status).toBe(200);
   const { id, photo } = (await made.json()) as Product;
   // The newest is first
@@ -135,10 +149,17 @@ test('the admin adds, changes, sells and deletes a piece', async () => {
     price: 4500,
   });
 
-  // A new picture: the old one is thrown away
-  await ask(`/api/admin/products/${id}`, { method: 'PUT', body: { ...change, photo: png }, cookie });
+  // More pictures, and another first one. A picture that nobody uses is thrown away
+  const [second, third] = [await upload(cookie), await upload(cookie)];
+  const put = (body: unknown) => ask(`/api/admin/products/${id}`, { method: 'PUT', body, cookie });
+  expect((await put({ ...change, photo: second, more: [photo, third] })).status).toBe(200);
+  expect((await products())[0]).toMatchObject({ photo: second, more: [photo, third] });
+  for (const one of [photo, second, third]) expect((await ask(one)).status).toBe(200);
+  await put({ ...change, photo: second, more: [third] });
   expect((await ask(photo)).status).toBe(404);
-  const second = (await products())[0].photo;
+  expect((await ask(third)).status).toBe(200);
+  // It is gone, so it cannot come back
+  expect((await put({ ...change, photo: second, more: [photo] })).status).toBe(400);
   await ask(`/api/admin/products/${id}`, { method: 'DELETE', cookie });
   expect((await ask(second)).status).toBe(404);
 });
@@ -196,6 +217,79 @@ test('the admin renames, adds, sorts and deletes categories', async () => {
   expect(await lost.json()).toEqual({ error: 'category' });
 });
 
+test('an update keeps the pieces and prices that are already there', async () => {
+  // The database as the version before this one left it
+  await products();
+  const db = proxy.env.DB;
+  await db.batch([
+    db.prepare("UPDATE products SET price = 1200, state = 'sold' WHERE id = 'ring-lamp'"),
+    db.prepare("DELETE FROM products WHERE id = 'axe-lamp'"),
+    db.prepare('ALTER TABLE products DROP COLUMN more'),
+    db.prepare("DELETE FROM done WHERE what = 'more pictures'"),
+    db.prepare('DROP TABLE settings'),
+  ]);
+  env.DB = freshServer();
+  const list = await products();
+  expect(list).toHaveLength(35);
+  expect(list.find((p) => p.id === 'ring-lamp')).toMatchObject({ price: 1200, state: 'sold', more: [] });
+  // Two servers that start at the same moment
+  await db.batch([
+    db.prepare('ALTER TABLE products DROP COLUMN more'),
+    db.prepare("DELETE FROM done WHERE what = 'more pictures'"),
+  ]);
+  const servers = [freshServer(), freshServer()].map((DB) => ({ ...env, DB }));
+  const answers = await Promise.all(servers.map((e) => worker.fetch(new Request(`${site}/api/catalog`), e)));
+  expect(answers.map((a) => a.status)).toEqual([200, 200]);
+});
+
+test('the admin changes the shop info', async () => {
+  const cookie = await signIn();
+  expect((await catalog()).info).toEqual(starterInfo);
+  const put = (body: unknown) => ask('/api/admin/info', { method: 'PUT', body, cookie });
+  const next = {
+    ...starterInfo,
+    phone: '03 123 456',
+    instagram: 'https://www.instagram.com/jouzour.new/?hl=en',
+    notice: { ar: 'مغلق هذا الأسبوع', en: '' },
+    similar: false,
+  };
+  expect((await put(next)).status).toBe(200);
+  expect((await catalog()).info).toEqual({ ...next, phone: '+961 3 123 456', instagram: 'jouzour.new' });
+  const home = await (await ask('/')).text();
+  expect(home).toContain('"telephone":"+9613123456"');
+  expect((await put({ ...next, instagram: '' })).status).toBe(200);
+  expect(await (await ask('/')).text()).not.toContain('sameAs');
+
+  for (const [wrong, error] of [
+    [{ phone: '12' }, 'phone'],
+    [{ phone: null }, 'phone'],
+    [{ instagram: 'a b' }, 'instagram'],
+    [{ headline: { ar: ' ', en: '' } }, 'headline'],
+    [{ hours: 'x' }, 'input'],
+    [{ similar: 1 }, 'input'],
+  ] as const) {
+    const answer = await put({ ...next, ...wrong });
+    expect(answer.status).toBe(400);
+    expect(await answer.json()).toEqual({ error });
+  }
+});
+
+test('a phone number always gets the code of its country', () => {
+  for (const typed of [
+    '71109205',
+    '71 109 205',
+    '071109205',
+    '96171109205',
+    '0096171109205',
+    '+961-71-109-205',
+    '٧١١٠٩٢٠٥',
+  ])
+    expect(readPhone(typed), typed).toBe('+961 71 109 205');
+  expect(readPhone('03123456')).toBe('+961 3 123 456');
+  expect(readPhone('+33612345678')).toBe('+33612345678');
+  for (const wrong of ['', '123', 'call me', '+1']) expect(readPhone(wrong), wrong).toBeNull();
+});
+
 test('refuses what is not a real piece', async () => {
   const cookie = await signIn();
   const svg = `data:image/png;base64,${btoa('<svg onload="alert(1)">')}`;
@@ -209,7 +303,10 @@ test('refuses what is not a real piece', async () => {
     { price: -1 },
     { price: 1.5 },
     { twoSizes: 'yes' },
-    { photo: svg },
+    { photo: png },
+    { more: 'x' },
+    { more: ['https://other.test/x.png'] },
+    { more: Array(6).fill('/photos/axe-lamp.webp') },
     { photo: 'https://other.test/x.png' },
     { photo: '/photos/../secret' },
     { photo: '' },
@@ -220,6 +317,8 @@ test('refuses what is not a real piece', async () => {
       JSON.stringify(wrong),
     ).toBe(400);
   expect((await ask('/api/admin/products', { body: null, cookie })).status).toBe(400);
+  for (const photo of [svg, 'x', '', null, '/photos/axe-lamp.webp'])
+    expect((await ask('/api/admin/pictures', { body: { photo }, cookie })).status).toBe(400);
   expect(await products()).toHaveLength(36);
 });
 
@@ -372,5 +471,6 @@ test('the WhatsApp message names the piece, its size and its page', () => {
   expect(orderMessage(priced, 'en', site, 'small')).toContain('Price: $30\n');
   expect(orderMessage(priced, 'en', site, 'large')).toContain('Price: $40\n');
   expect(orderMessage(board, 'ar', site)).toContain('https://shop.test/pieces/whale-board');
-  expect(whatsapp('a b')).toBe('https://wa.me/96171109205?text=a%20b');
+  expect(similarMessage(board, 'en', site)).toContain('one like it:\nWhale tail board\n');
+  expect(whatsapp('+961 71 109 205', 'a b')).toBe('https://wa.me/96171109205?text=a%20b');
 });

@@ -10,7 +10,7 @@ const sorted = (list: Product[]) => [
 ];
 
 export function Home({ products, categories }: Catalog) {
-  const { language, t, to } = usePage();
+  const { language, info, t, to } = usePage();
   const filled = sections(categories)
     .map((section) => ({
       ...section,
@@ -24,8 +24,8 @@ export function Home({ products, categories }: Catalog) {
     <>
       <section className="wrap grid items-center gap-4 pt-6 md:grid-cols-2 md:pt-10">
         <div className="z-1">
-          <h1 className="text-4xl lg:text-6xl">{t.headline}</h1>
-          <p className="mt-4 max-w-md text-lg text-quiet">{t.lead}</p>
+          <h1 className="text-4xl lg:text-6xl">{inLanguage(info.headline, language)}</h1>
+          <p className="mt-4 max-w-md text-lg text-quiet">{inLanguage(info.lead, language)}</p>
           <a className="button mt-6" href={to('/pieces')}>
             {t.seePieces}
           </a>
@@ -138,7 +138,7 @@ function SectionHead({ section: { category }, count }: { section: Section; count
 }
 
 export function Contact() {
-  const { language, t } = usePage();
+  const { language, info, t } = usePage();
   const link = 'underline decoration-1 underline-offset-4 hover:decoration-2';
   return (
     <section id="contact" className="wrap grid gap-8 py-16 md:grid-cols-2 md:py-20" aria-labelledby="ask">
@@ -146,21 +146,23 @@ export function Contact() {
         <h2 id="ask" className="text-3xl md:text-5xl">
           {t.contactTitle}
         </h2>
-        <a className="button mt-6" href={whatsapp(t.hello)} target="_blank" rel="noopener">
+        <a className="button mt-6" href={whatsapp(info.phone, t.hello)} target="_blank" rel="noopener">
           {t.chat}
         </a>
       </div>
       <ul className="grid content-start gap-4 text-lg">
         <li>
-          <a className={link} href={`tel:${shop.phone.replace(/ /g, '')}`} aria-label={`${t.call}: ${shop.phone}`}>
-            <bdi dir="ltr">{shop.phone}</bdi>
+          <a className={link} href={`tel:${info.phone.replace(/ /g, '')}`} aria-label={`${t.call}: ${info.phone}`}>
+            <bdi dir="ltr">{info.phone}</bdi>
           </a>
         </li>
-        <li>
-          <a className={link} href={`https://www.instagram.com/${shop.instagram}/`} target="_blank" rel="noopener">
-            <bdi dir="ltr">@{shop.instagram}</bdi>
-          </a>
-        </li>
+        {info.instagram && (
+          <li>
+            <a className={link} href={`https://www.instagram.com/${info.instagram}/`} target="_blank" rel="noopener">
+              <bdi dir="ltr">@{info.instagram}</bdi>
+            </a>
+          </li>
+        )}
         <li>
           {shop.place[language]}
           <br />
@@ -168,6 +170,12 @@ export function Contact() {
             {t.mapLink}
           </a>
         </li>
+        {inLanguage(info.hours, language) && (
+          <li>
+            <span className="block text-base text-quiet">{t.hours}</span>
+            {inLanguage(info.hours, language)}
+          </li>
+        )}
       </ul>
     </section>
   );

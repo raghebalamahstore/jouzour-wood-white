@@ -1,12 +1,25 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { Catalog, Category, hasSizes, inLanguage, isLamp, Product, sections, states } from '../shared/shop';
+import {
+  Catalog,
+  Category,
+  hasSizes,
+  inLanguage,
+  isLamp,
+  latinDigits,
+  mostPhotos,
+  Product,
+  sections,
+  states,
+} from '../shared/shop';
 import { usePage } from './page';
 import { priceText } from './Card';
+import { ShopInfo } from './ShopInfo';
 import { Ask, Categories, Choices, Problem } from './Categories';
 import { shrink } from './shrink';
 
-// Returns nothing when it worked, or the name of the problem
-async function send(method: string, path: string, body: unknown = {}): Promise<string | null> {
+// Returns what the server sent, or the name of the problem
+type Answer = { problem: string } | { problem: null; data: unknown };
+async function call(method: string, path: string, body: unknown = {}): Promise<Answer> {
   try {
     const answer = await fetch(`/api/admin/${path}`, {
       method,
@@ -16,19 +29,20 @@ async function send(method: string, path: string, body: unknown = {}): Promise<s
       },
       body: method === 'GET' ? undefined : JSON.stringify(body),
     });
-    if (answer.ok) return null;
-    return ((await answer.json()) as { error?: string }).error ?? 'other';
+    const data = await answer.json();
+    return answer.ok ? { problem: null, data } : { problem: (data as { error?: string }).error ?? 'other' };
   } catch {
-    return 'other';
+    return { problem: 'other' };
   }
 }
+const send = async (method: string, path: string, body?: unknown) => (await call(method, path, body)).problem;
 
 type Props = Catalog & { reload: () => Promise<void> };
 
-export default function Admin({ products, categories, reload }: Props) {
+export default function Admin({ products, categories, info, reload }: Props) {
   const { language, t } = usePage();
   const [inside, setInside] = useState<boolean | null>(null);
-  const [open, setOpen] = useState<Product | 'new' | 'categories' | null>(null);
+  const [open, setOpen] = useState<Product | 'new' | 'categories' | 'info' | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
@@ -54,6 +68,28 @@ export default function Admin({ products, categories, reload }: Props) {
     return problem;
   }
 
+  // New photos go first, one by one, and then the piece with their addresses
+  async function savePiece(id: string | null, { photos, ...piece }: PieceForm) {
+    const addresses: string[] = [];
+    for (const photo of photos) {
+      if (!photo.startsWith('data:')) {
+        addresses.push(photo);
+        continue;
+      }
+      const answer = await call('POST', 'pictures', { photo });
+      if (answer.problem !== null) {
+        if (answer.problem === 'signin') {
+          setInside(false);
+          setError(explain('signin'));
+        }
+        return answer.problem;
+      }
+      addresses.push((answer.data as { photo: string }).photo);
+    }
+    const [photo, ...more] = addresses;
+    return act(id ? 'PUT' : 'POST', id ? `products/${id}` : 'products', { ...piece, photo, more });
+  }
+
   if (inside === null) return <p className="wrap py-24 text-quiet">{t.loading}</p>;
   if (!inside)
     return (
@@ -71,6 +107,15 @@ export default function Admin({ products, categories, reload }: Props) {
     setError('');
     setNote('');
   };
+  if (open === 'info')
+    return (
+      <ShopInfo
+        info={info}
+        explain={explain}
+        onSave={(body) => act('PUT', 'info', body)}
+        onClose={() => setOpen(null)}
+      />
+    );
   if (open === 'categories')
     return (
       <Categories
@@ -89,9 +134,7 @@ export default function Admin({ products, categories, reload }: Props) {
         categories={categories}
         product={open === 'new' ? null : open}
         explain={explain}
-        onSave={(body) =>
-          act(open === 'new' ? 'POST' : 'PUT', open === 'new' ? 'products' : `products/${open.id}`, body)
-        }
+        onSave={(piece) => savePiece(open === 'new' ? null : open.id, piece)}
         onClose={() => {
           setOpen(null);
           setError('');
@@ -116,6 +159,16 @@ export default function Admin({ products, categories, reload }: Props) {
             }}
           >
             {t.admin.categories}
+          </button>
+          <button
+            type="button"
+            className="button second"
+            onClick={() => {
+              close();
+              setOpen('info');
+            }}
+          >
+            {t.admin.info}
           </button>
           <button type="button" className="link" onClick={() => send('POST', 'logout').then(() => setInside(false))}>
             {t.admin.signOut}
@@ -223,11 +276,7 @@ function SignIn({ note, explain, onIn }: { note: string; explain: (problem: stri
   );
 }
 
-const arabicDigits = (text: string) =>
-  text
-    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660))
-    .replace(/[٫,]/g, '.')
-    .replace(/[$\s]/g, '');
+const arabicDigits = (text: string) => latinDigits(text).replace(/[٫,]/g, '.').replace(/[$\s]/g, '');
 // null: empty. undefined: not a price
 function cents(text: string): number | null | undefined {
   const clean = arabicDigits(text);
@@ -236,11 +285,12 @@ function cents(text: string): number | null | undefined {
 }
 const dollars = (price: number | null) => (price === null ? '' : String(price / 100));
 
+type PieceForm = Omit<Product, 'id' | 'photo' | 'more'> & { photos: string[] };
 type EditorProps = {
   categories: Category[];
   product: Product | null;
   explain: (problem: string) => string;
-  onSave: (body: unknown) => Promise<string | null>;
+  onSave: (piece: PieceForm) => Promise<string | null>;
   onClose: () => void;
 };
 function Editor({ categories, product, explain, onSave, onClose }: EditorProps) {
@@ -259,7 +309,7 @@ function Editor({ categories, product, explain, onSave, onClose }: EditorProps) 
     twoSizes: product?.twoSizes ?? hasSizes(type),
     price: dollars(product?.price ?? null),
     priceLarge: dollars(product?.priceLarge ?? null),
-    photo: product?.photo ?? '',
+    photos: product ? [product.photo, ...product.more] : [],
   });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -273,10 +323,14 @@ function Editor({ categories, product, explain, onSave, onClose }: EditorProps) 
     setForm((before) => ({ ...before, [key]: value }));
     setError('');
   };
-  async function choosePhoto(file?: File) {
-    if (!file) return;
+  async function addPhotos(files: FileList | null) {
+    if (!files) return;
+    const room = [...files].slice(0, mostPhotos - form.photos.length);
     try {
-      set('photo', await shrink(file));
+      const small: string[] = [];
+      for (const file of room) small.push(await shrink(file));
+      setForm((before) => ({ ...before, photos: [...new Set([...before.photos, ...small])].slice(0, mostPhotos) }));
+      setError('');
     } catch {
       setError(explain('photo'));
     }
@@ -286,7 +340,7 @@ function Editor({ categories, product, explain, onSave, onClose }: EditorProps) 
     if (busy) return;
     const price = cents(form.price);
     const priceLarge = form.twoSizes ? cents(form.priceLarge) : null;
-    if (!form.photo) return setError(explain('photo'));
+    if (!form.photos.length) return setError(explain('photo'));
     if (!form.nameAr.trim() && !form.nameEn.trim()) return setError(explain('name'));
     if (!form.type) return setError(explain('category'));
     if (price === undefined || priceLarge === undefined) return setError(explain('price'));
@@ -300,9 +354,9 @@ function Editor({ categories, product, explain, onSave, onClose }: EditorProps) 
       twoSizes: form.twoSizes,
       price,
       priceLarge,
-      photo: form.photo,
+      photos: form.photos,
       // A new photo is shown from its middle
-      focus: product && form.photo === product.photo ? product.focus : 50,
+      focus: product && form.photos[0] === product.photo ? product.focus : 50,
     });
     setBusy(false);
     if (problem) setError(explain(problem));
@@ -332,13 +386,61 @@ function Editor({ categories, product, explain, onSave, onClose }: EditorProps) 
       <h1 ref={title} tabIndex={-1} className="text-4xl outline-none">
         {product ? t.admin.edit : t.admin.newTitle}
       </h1>
-      <div className="grid grid-cols-[8rem_1fr] items-center gap-4">
-        <span className="photo aspect-3/4">{form.photo && <img src={form.photo} alt="" />}</span>
-        <label className="button second cursor-pointer justify-self-start has-focus-visible:outline-3">
-          {form.photo ? t.admin.changePhoto : t.admin.choosePhoto}
-          <input type="file" accept="image/*" className="sr-only" onChange={(e) => choosePhoto(e.target.files?.[0])} />
-        </label>
-      </div>
+      <fieldset className="grid gap-3">
+        <legend className="mb-1.5 font-medium">{t.admin.photo}</legend>
+        {form.photos.length > 0 && (
+          <ul className="grid grid-cols-3 gap-3">
+            {form.photos.map((photo, i) => (
+              <li key={photo} className="grid content-start justify-items-start gap-1">
+                <span className="photo aspect-3/4 w-full">
+                  <img src={photo} alt={t.photoOf(i + 1, form.photos.length)} />
+                </span>
+                {i === 0 ? (
+                  <p className="flex min-h-11 items-center text-sm font-semibold">{t.admin.firstPhoto}</p>
+                ) : (
+                  <button
+                    type="button"
+                    className="link text-sm"
+                    onClick={() => set('photos', [photo, ...form.photos.filter((p) => p !== photo)])}
+                  >
+                    {t.admin.makeFirst}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="link text-sm text-quiet!"
+                  aria-label={`${t.admin.removePhoto}: ${t.photoOf(i + 1, form.photos.length)}`}
+                  onClick={() =>
+                    set(
+                      'photos',
+                      form.photos.filter((p) => p !== photo),
+                    )
+                  }
+                >
+                  {t.admin.removePhoto}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {form.photos.length < mostPhotos && (
+          <label className="button second cursor-pointer justify-self-start has-focus-visible:outline-3">
+            {t.admin.addPhotos}
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              className="sr-only"
+              onChange={(e) => {
+                void addPhotos(e.target.files);
+                // The same photo can be chosen again
+                e.target.value = '';
+              }}
+            />
+          </label>
+        )}
+        <p className="text-sm text-quiet">{t.admin.photoHint(mostPhotos)}</p>
+      </fieldset>
       {text('nameAr', t.admin.nameAr, { dir: 'rtl', maxLength: 100 })}
       {text('nameEn', t.admin.nameEn, { dir: 'ltr', maxLength: 100 })}
       <Choices

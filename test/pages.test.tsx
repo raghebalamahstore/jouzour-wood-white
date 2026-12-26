@@ -2,14 +2,17 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { readRoute } from '../shared/route';
-import type { Product } from '../shared/shop';
+import { Info, Product, starterInfo } from '../shared/shop';
 import { starter, starterCategories } from '../shared/starter';
 import { App } from '../src/App';
 
-const open = (path: string, products: Product[] | null = starter, admin = false) => {
+const open = (path: string, products: Product[] | null = starter, admin = false, info: Partial<Info> = {}) => {
   history.replaceState(null, '', path);
   return render(
-    <App route={readRoute(location.pathname, admin)} first={products && { products, categories: starterCategories }} />,
+    <App
+      route={readRoute(location.pathname, admin)}
+      first={products && { products, categories: starterCategories, info: { ...starterInfo, ...info } }}
+    />,
   );
 };
 const whatsapp = () => {
@@ -26,7 +29,8 @@ beforeEach(() => {
   vi.stubGlobal('scrollTo', () => {});
   vi.stubGlobal('fetch', async (path: string, options?: RequestInit) => {
     calls.push({ method: options?.method ?? 'GET', path, body: JSON.parse((options?.body as string) ?? '{}') });
-    if (path === '/api/catalog') return Response.json({ products: starter, categories: starterCategories });
+    if (path === '/api/catalog')
+      return Response.json({ products: starter, categories: starterCategories, info: starterInfo });
     if (path === '/api/admin/login') signedIn = calls.at(-1)?.body.password === 'right';
     return signedIn
       ? Response.json({})
@@ -213,4 +217,78 @@ test('the theme button changes the whole page and remembers it', () => {
   fireEvent.keyDown(document, { key: 'Escape' });
   expect(screen.queryByRole('button', { name: 'Night' })).toBeNull();
   expect(document.activeElement).toBe(button);
+});
+
+test('a piece with more photos shows the one that people press', () => {
+  open('/en/pieces/axe-lamp', change('axe-lamp', { more: ['/picture/back', '/picture/side'] }));
+  const big = () => screen.getByAltText('Axe lamp').getAttribute('src');
+  expect(big()).toBe('/photos/axe-lamp.webp');
+  fireEvent.click(screen.getByRole('button', { name: 'Photo 3 of 3' }));
+  expect(big()).toBe('/picture/side');
+  cleanup();
+  open('/en/pieces/axe-lamp');
+  expect(screen.queryByRole('button', { name: /^Photo/ })).toBeNull();
+});
+
+test('a sold piece can be asked for again, if the shop wants that', () => {
+  const sold = change('axe-lamp', { state: 'sold' });
+  open('/en/pieces/axe-lamp', sold);
+  const link = screen.getByRole('link', { name: 'I want one like it' }) as HTMLAnchorElement;
+  expect(new URL(link.href).searchParams.get('text')).toContain('I would like one like it:\nAxe lamp');
+  cleanup();
+  open('/en/pieces', sold);
+  expect(screen.getByRole('link', { name: 'I want one like it: Axe lamp' })).toBeTruthy();
+  cleanup();
+  open('/en/pieces/axe-lamp', sold, false, { similar: false });
+  expect(screen.queryByRole('link', { name: 'I want one like it' })).toBeNull();
+  cleanup();
+  open('/en/pieces/axe-lamp', change('axe-lamp', { state: 'unavailable' }));
+  expect(screen.queryByRole('link', { name: 'I want one like it' })).toBeNull();
+});
+
+test('the shop info is used everywhere', () => {
+  open('/en', starter, false, {
+    phone: '+961 3 123 456',
+    instagram: '',
+    headline: { ar: 'عنوان', en: 'New headline' },
+    hours: { ar: '', en: 'Every day, 9 to 5' },
+    notice: { ar: '', en: 'Closed this week' },
+  });
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('New headline');
+  expect(screen.getByText('Closed this week')).toBeTruthy();
+  expect(screen.getByText('Every day, 9 to 5')).toBeTruthy();
+  expect(document.querySelector('a[href*="instagram"]')).toBeNull();
+  const orders = [...document.querySelectorAll<HTMLAnchorElement>('a[href*="wa.me"]')];
+  expect(orders.length).toBeGreaterThan(5);
+  expect(orders.every((a) => a.href.startsWith('https://wa.me/9613123456?'))).toBe(true);
+});
+
+test('admin: change the shop info, and choose which photo is first', async () => {
+  open('/en/workshop-7k2m9q', change('axe-lamp', { more: ['/picture/back'] }), true);
+  fireEvent.click(await screen.findByRole('button', { name: 'Shop info' }));
+  fireEvent.change(screen.getByLabelText(/Phone/), { target: { value: '71 000 000' } });
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByRole('button', { name: 'Save info' }));
+  await screen.findByText('Saved');
+  const last = () => calls.filter((c) => c.method !== 'GET').at(-1);
+  expect(last()).toMatchObject({
+    method: 'PUT',
+    path: '/api/admin/info',
+    body: { phone: '71 000 000', similar: false },
+  });
+});
+
+test('admin: another first photo', async () => {
+  open('/en/workshop-7k2m9q', change('axe-lamp', { more: ['/picture/back', '/picture/side'] }), true);
+  const row = (await screen.findByText('Axe lamp')).closest('li')!;
+  fireEvent.click(within(row).getByRole('button', { name: 'Edit' }));
+  fireEvent.click(screen.getAllByRole('button', { name: 'Make first' })[0]);
+  fireEvent.click(screen.getByRole('button', { name: 'Remove: Photo 3 of 3' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save piece' }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({
+      photo: '/picture/back',
+      more: ['/photos/axe-lamp.webp'],
+    }),
+  );
 });
