@@ -147,7 +147,7 @@ export function Categories({ products, categories, act, explain, note, error, on
         </button>
       </div>
       <p className="mt-3 text-quiet">{t.admin.categoriesHint}</p>
-      <p className="mt-3 min-h-7 font-semibold text-leaf" role="status">
+      <p className="mt-3 min-h-7 font-semibold text-main" role="status">
         {note}
       </p>
       <Problem>{error}</Problem>

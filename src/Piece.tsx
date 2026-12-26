@@ -46,7 +46,7 @@ export function Piece({
           <p className="max-w-prose text-lg">{inLanguage(product.text, language)}</p>
           {free ? (
             <>
-              {product.kind && <p className="font-semibold text-leaf">{product.kind === 'one' ? t.one : t.again}</p>}
+              {product.kind && <p className="font-semibold text-main">{product.kind === 'one' ? t.one : t.again}</p>}
               {product.twoSizes && <SizePicker size={size} onSize={setSize} />}
               <p className={price ? 'font-display text-3xl font-bold' : 'text-quiet'} aria-live="polite">
                 {price ? <bdi dir="ltr">{money(price)}</bdi> : t.askPrice}

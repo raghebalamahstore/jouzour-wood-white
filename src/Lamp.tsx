@@ -77,7 +77,7 @@ export function Lamp({ t }: { t: Text }) {
         />
       </div>
       <div className="flex flex-col items-center gap-1 pb-6">
-        <button type="button" className="button second bg-white!  hover:bg-leaf!" onClick={() => setOn(!on)}>
+        <button type="button" className="button second bg-page!  hover:bg-main!" onClick={() => setOn(!on)}>
           {on ? t.lightOff : t.lightOn}
         </button>
         <p className={`text-sm text-quiet ${scene ? '' : 'invisible'}`}>{t.turn}</p>

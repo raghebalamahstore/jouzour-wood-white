@@ -199,3 +199,18 @@ test('admin: rename, add, move and delete categories', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Yes, delete it' }));
   await waitFor(() => expect(last()).toMatchObject({ method: 'DELETE', path: '/api/admin/categories/decor' }));
 });
+
+test('the theme button changes the whole page and remembers it', () => {
+  open('/en');
+  expect(screen.queryByRole('button', { name: 'Night' })).toBeNull();
+  const button = screen.getByRole('button', { name: 'Theme' });
+  fireEvent.click(button);
+  expect(screen.getByRole('button', { name: 'White' }).getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(screen.getByRole('button', { name: 'Night' }));
+  expect(document.documentElement.dataset.theme).toBe('night');
+  expect(document.cookie).toContain('theme=night');
+  expect(screen.getByRole('button', { name: 'Night' }).getAttribute('aria-pressed')).toBe('true');
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.queryByRole('button', { name: 'Night' })).toBeNull();
+  expect(document.activeElement).toBe(button);
+});

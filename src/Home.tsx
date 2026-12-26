@@ -1,10 +1,7 @@
 import { Catalog, inLanguage, Product, Section, sections, shop, whatsapp } from '../shared/shop';
 import { Card, Grid } from './Card';
-import { roots } from './drawings';
 import { Lamp } from './Lamp';
 import { usePage } from './page';
-
-const widths = [5, 2.6, 1.3];
 
 // What people can still buy comes first
 const sorted = (list: Product[]) => [
@@ -99,7 +96,7 @@ export function Home({ products, categories }: Catalog) {
         <ol className="mt-8 grid gap-6 md:grid-cols-3">
           {t.how.map((step, i) => (
             <li key={step.name} className="grid grid-cols-[auto_1fr] gap-x-4 border-t-2 border-ink pt-4">
-              <span className="font-display text-4xl leading-none font-bold text-leaf" aria-hidden="true">
+              <span className="font-display text-4xl leading-none font-bold text-main" aria-hidden="true">
                 {i + 1}
               </span>
               <div>
@@ -111,23 +108,12 @@ export function Home({ products, categories }: Catalog) {
         </ol>
       </section>
 
-      <section id="about" className="pt-16 text-center md:pt-24" aria-labelledby="roots">
+      <section id="about" className="py-16 text-center md:py-24" aria-labelledby="roots">
         <div className="wrap">
           <h2 id="roots" className="mx-auto max-w-2xl text-3xl md:text-5xl">
             {t.rootsTitle}
           </h2>
           <p className="mx-auto mt-5 max-w-xl text-lg text-quiet">{t.roots}</p>
-        </div>
-        <div className="roots mt-10 overflow-hidden border-t-4 border-ink">
-          <svg
-            viewBox="-105 0 1210 479"
-            className="mx-auto w-full max-w-6xl max-md:w-[150%] max-md:max-w-none max-md:-ms-[25%]"
-            aria-hidden="true"
-          >
-            {roots.map((d, i) => (
-              <path key={i} d={d} pathLength={1} strokeWidth={widths[i]} className="root" />
-            ))}
-          </svg>
         </div>
       </section>
     </>

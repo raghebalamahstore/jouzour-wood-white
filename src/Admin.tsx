@@ -122,7 +122,7 @@ export default function Admin({ products, categories, reload }: Props) {
           </button>
         </div>
       </div>
-      <p className="mt-3 min-h-7 font-semibold text-leaf" role="status">
+      <p className="mt-3 min-h-7 font-semibold text-main" role="status">
         {note}
       </p>
       <Problem>{error}</Problem>
@@ -212,7 +212,7 @@ function SignIn({ note, explain, onIn }: { note: string; explain: (problem: stri
         />
       </label>
       <label className="flex min-h-11 items-center gap-3">
-        <input type="checkbox" className="size-5 accent-leaf" checked={seen} onChange={() => setSeen(!seen)} />
+        <input type="checkbox" className="size-5 accent-main" checked={seen} onChange={() => setSeen(!seen)} />
         {t.admin.showPassword}
       </label>
       <Problem>{error}</Problem>
@@ -366,7 +366,7 @@ function Editor({ categories, product, explain, onSave, onClose }: EditorProps) 
         <label className="flex min-h-11 items-center gap-3">
           <input
             type="checkbox"
-            className="size-5 accent-leaf"
+            className="size-5 accent-main"
             checked={form.twoSizes}
             onChange={() => set('twoSizes', !form.twoSizes)}
           />

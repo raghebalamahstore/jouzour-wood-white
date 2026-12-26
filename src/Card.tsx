@@ -5,9 +5,7 @@ export function Tags({ product }: { product: Product }) {
   const { t } = usePage();
   if (product.state !== 'available')
     return (
-      <span className="rounded-xs bg-ink px-2.5 py-0.5 text-sm font-semibold text-white">
-        {t.states[product.state]}
-      </span>
+      <span className="rounded-xs bg-ink px-2.5 py-0.5 text-sm font-semibold text-page">{t.states[product.state]}</span>
     );
   return null;
 }

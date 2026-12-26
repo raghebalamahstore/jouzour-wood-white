@@ -45,15 +45,17 @@ Every push to `main` updates the website. The pieces on the admin page stay as t
 
 ## Where things are
 
-| Change                                 | File                                 |
-| -------------------------------------- | ------------------------------------ |
-| Phone, Instagram, place, board sizes   | `shared/shop.ts`                     |
-| Texts of the website                   | `src/text.ts`                        |
-| Titles for Google and WhatsApp         | `shared/titles.ts`                   |
-| Pieces and categories of the first day | `shared/starter.ts`, `public/photos` |
-| Colors and fonts                       | `src/style.css`                      |
-| The 3D lamp                            | `src/lampScene.ts`, `src/Lamp.tsx`   |
-| Server: pages, admin sign-in, storage  | `worker/`                            |
+| Change                                              | File                                                               |
+| --------------------------------------------------- | ------------------------------------------------------------------ |
+| Phone, Instagram, place, board sizes                | `shared/shop.ts`                                                   |
+| Texts of the website                                | `src/text.ts`                                                      |
+| Titles for Google and WhatsApp                      | `shared/titles.ts`                                                 |
+| Pieces and categories of the first day              | `shared/starter.ts`, `public/photos`                               |
+| Themes (white, wood, night), and which one is first | `shared/theme.ts`, `src/style.css`                                 |
+| Logo                                                | `public/logo.webp`, `public/logo-small.webp`, `public/favicon.png` |
+| Colors and fonts                                    | `src/style.css`                                                    |
+| The 3D lamp                                         | `src/lampScene.ts`, `src/Lamp.tsx`                                 |
+| Server: pages, admin sign-in, storage               | `worker/`                                                          |
 
 ## On your own computer
 
@@ -74,4 +76,4 @@ npm run dev
 npm test
 ```
 
-The fonts are El Messiri and Rubik, and the letters in the logo are Marcellus (all SIL Open Font License).
+The fonts are El Messiri and Rubik (both SIL Open Font License).

@@ -6,6 +6,8 @@ import { Logo } from './Logo';
 import { LanguageContext, usePage } from './page';
 import { Piece } from './Piece';
 import { Pieces } from './Pieces';
+import { roots } from './drawings';
+import { Theme } from './Theme';
 
 const Admin = lazy(() => import('./Admin'));
 
@@ -85,10 +87,10 @@ function Shell({ route, children }: { route: Route; children: ReactNode }) {
       </a>
       <header className="wrap flex flex-wrap items-center gap-x-6 pt-3">
         <a href={to('/')} className="me-auto flex items-center gap-3" aria-label={shop.name[language]}>
-          <Logo small className="size-14" />
+          <Logo small className="size-16" />
           <span className="font-display text-2xl leading-tight font-bold">{shop.name[language]}</span>
         </a>
-        <nav aria-label={t.menu} className="flex gap-x-6 max-sm:order-last max-sm:w-full">
+        <nav aria-label={t.menu} className="flex gap-x-6 max-sm:order-last max-sm:w-full max-sm:gap-x-5">
           <a className={link} href={to('/pieces')} aria-current={route.page === 'pieces' ? 'page' : undefined}>
             {t.pieces}
           </a>
@@ -98,6 +100,9 @@ function Shell({ route, children }: { route: Route; children: ReactNode }) {
           <a className={link} href="#contact">
             {t.contact}
           </a>
+          <div className="ms-auto">
+            <Theme />
+          </div>
         </nav>
         <a className={link} href={address(other, route.path) + query} lang={other} hrefLang={other}>
           {t.other}
@@ -106,10 +111,16 @@ function Shell({ route, children }: { route: Route; children: ReactNode }) {
       <main id="main" tabIndex={-1} className="overflow-x-clip outline-none">
         {children}
       </main>
-      <footer className={`border-t border-line ${route.page === 'home' ? '' : 'mt-16'}`}>
-        {route.page !== 'admin' && <Contact />}
-        <div className="wrap flex items-center gap-4 pb-10 max-sm:flex-col">
-          <Logo className="size-28" />
+      {/* The ground under every page, with the roots of the shop in it */}
+      <footer className={`soil ${route.page === 'home' ? '' : 'mt-20'}`}>
+        {route.page !== 'admin' && (
+          <>
+            <Roots whole={route.page === 'home'} />
+            <Contact />
+          </>
+        )}
+        <div className="wrap flex items-center gap-4 py-10 max-sm:flex-col">
+          <Logo className="size-44" />
           <p className="text-sm text-quiet">
             {shop.name[language]}
             <br />
@@ -118,5 +129,22 @@ function Shell({ route, children }: { route: Route; children: ReactNode }) {
         </div>
       </footer>
     </>
+  );
+}
+
+const widths = [5, 2.6, 1.3];
+function Roots({ whole }: { whole: boolean }) {
+  return (
+    <div className={`roots overflow-hidden ${whole ? '' : 'h-44 md:h-56'}`}>
+      <svg
+        viewBox="-105 0 1210 479"
+        className="mx-auto w-full max-w-6xl max-md:-ms-[25%] max-md:w-[150%] max-md:max-w-none"
+        aria-hidden="true"
+      >
+        {roots.map((d, i) => (
+          <path key={i} d={d} pathLength={1} strokeWidth={widths[i]} className="root" />
+        ))}
+      </svg>
+    </div>
   );
 }

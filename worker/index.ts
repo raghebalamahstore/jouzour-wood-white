@@ -1,5 +1,6 @@
 import type { D1Database, Fetcher } from '@cloudflare/workers-types';
 import type { Catalog } from '../shared/shop';
+import { readTheme } from '../shared/theme';
 import * as admin from './admin';
 import * as db from './db';
 import { document, robots, sitemap } from './pages';
@@ -112,7 +113,13 @@ export default {
     }
     if (pathname === '/sitemap.xml') return text(sitemap(url.origin, list?.products ?? []), 'application/xml');
     const shell = await (await env.ASSETS.fetch(new URL('/index.html', url) as never)).text();
-    const { html, status, hidden } = document(shell, url, list, admin.isAddress(url.pathname.split('/').pop(), env));
+    const { html, status, hidden } = document(
+      shell,
+      url,
+      list,
+      readTheme(request.headers.get('Cookie')),
+      admin.isAddress(url.pathname.split('/').pop(), env),
+    );
     return text(html, 'text/html', status, hidden ? { 'X-Robots-Tag': 'noindex' } : {});
   },
 };

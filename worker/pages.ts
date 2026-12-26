@@ -1,12 +1,13 @@
 import { readRoute } from '../shared/route';
 import { address, Catalog, inLanguage, Language, Product, shop } from '../shared/shop';
+import { Theme, themes } from '../shared/theme';
 import { titles } from '../shared/titles';
 
 const escape = (text: string) =>
   text.replace(/[&<>"']/g, (letter) => `&#${letter.charCodeAt(0)};`).replace(/\s+/g, ' ');
 
 // Puts the title, the sharing picture and the pieces into the page, so Google and WhatsApp can read them
-export function document(shell: string, url: URL, list: Catalog | null, secret = false) {
+export function document(shell: string, url: URL, list: Catalog | null, theme: Theme, secret = false) {
   // Only one step deep: /address or /en/address
   const admin = secret && /^(\/en)?\/[\w-]+\/?$/.test(url.pathname);
   const route = readRoute(url.pathname, admin);
@@ -57,8 +58,10 @@ export function document(shell: string, url: URL, list: Catalog | null, secret =
   const html = shell
     .replace(
       /<html[^>]*>/,
-      () => `<html lang="${language}" dir="${language === 'ar' ? 'rtl' : 'ltr'}"${admin ? ' data-admin' : ''}>`,
+      () =>
+        `<html lang="${language}" dir="${language === 'ar' ? 'rtl' : 'ltr'}"${admin ? ' data-admin' : ''} data-theme="${theme}">`,
     )
+    .replace(/(name="theme-color" content=")[^"]*/, `$1${themes[theme]}`)
     .replace('<!--head-->', () => head.filter(Boolean).join('\n    '))
     .replace('<!--data-->', () => (list ? code('application/json', ' id="catalog"', list) : ''));
   return { html, status: missing ? 404 : 200, hidden };

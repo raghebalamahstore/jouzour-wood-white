@@ -9,7 +9,8 @@ import worker, { Env } from '../worker/index';
 const site = 'https://shop.test';
 const password = 'a long test password';
 const secret = 'workshop-7k2m9q';
-const page = '<html lang="ar" dir="rtl"><head><!--head--></head><body><!--data--></body></html>';
+const page =
+  '<html lang="ar" dir="rtl"><head><meta name="theme-color" content="#ffffff"><!--head--></head><body><!--data--></body></html>';
 const png = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]).toString('base64')}`;
 const lamp = { ...starter[0], id: undefined, name: { ar: 'جديدة', en: 'New' }, photo: png };
 
@@ -305,12 +306,12 @@ test('each page has its own title, language and picture, and unknown pages say 4
   };
   const start = await open('/');
   expect(start.status).toBe(200);
-  expect(start.html).toContain('<html lang="ar" dir="rtl">');
+  expect(start.html).toContain('<html lang="ar" dir="rtl" data-theme="white">');
   expect(start.html).toContain('hreflang="en" href="https://shop.test/en"');
   expect(start.answer.headers.get('Content-Security-Policy')).toContain("default-src 'self'");
 
   const piece = await open('/en/pieces/whale-board');
-  expect(piece.html).toContain('<html lang="en" dir="ltr">');
+  expect(piece.html).toContain('<html lang="en" dir="ltr" data-theme="white">');
   expect(piece.html).toContain('<title>Whale tail board | Jouzour Wood</title>');
   expect(piece.html).toContain('property="og:image" content="https://shop.test/photos/whale-board.webp"');
 
@@ -323,6 +324,17 @@ test('each page has its own title, language and picture, and unknown pages say 4
   expect((await open(`/en/${secret}`)).html).toContain('data-admin');
   expect((await open('/sitemap.xml')).html).toContain('https://shop.test/en/pieces/whale-board');
   expect((await open('/robots.txt')).status).toBe(200);
+});
+
+test('the page opens in the theme that people chose, and white at first', async () => {
+  const look = async (cookie?: string) => {
+    const html = await (await ask('/', { cookie })).text();
+    return /data-theme="(\w+)"/.exec(html)?.[1];
+  };
+  expect(await look()).toBe('white');
+  expect(await look('other=1; theme=night')).toBe('night');
+  expect(await look('theme=wood')).toBe('wood');
+  for (const wrong of ['theme=pink', 'theme="><script>', 'mytheme=night']) expect(await look(wrong)).toBe('white');
 });
 
 test('a name with code in it stays text', async () => {

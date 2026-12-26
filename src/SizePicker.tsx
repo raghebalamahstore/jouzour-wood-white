@@ -26,7 +26,7 @@ export function SizePicker({ size, onSize }: { size: Size; onSize: (size: Size) 
             d="M.06 0H.94Q1 0 1 .04V.96Q1 1 .94 1H.06Q0 1 0 .96V.04Q0 0 .06 0M.35 .05Q.3 .05 .3 .075T.35 .1H.65Q.7 .1 .7 .075T.65 .05Z"
           />
         </g>
-        <rect x="38" y="17.300" width="21" height="29.700" className="fill-white stroke-quiet" strokeWidth="0.300" />
+        <rect x="38" y="17.300" width="21" height="29.700" className="fill-page stroke-quiet" strokeWidth="0.300" />
         <text x="48.500" y="33.500" textAnchor="middle" className="fill-quiet text-[3.500px] font-semibold">
           A4
         </text>
