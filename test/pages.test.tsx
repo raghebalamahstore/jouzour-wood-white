@@ -39,13 +39,46 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-test('home: lamps alone, knife blocks under the boards, three separate sections', () => {
+test('home: lamps on the shelf, one tile for each other category, and no sketch', () => {
   open('/en');
-  const titles = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-  expect(titles.slice(0, 5)).toEqual(['Lamps', 'Boards', 'Clocks', 'Decor', 'Rackets']);
-  const parts = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
-  expect(parts.indexOf('Whale tail board')).toBeLessThan(parts.indexOf('Knife blocks'));
+  const names = (level: number) => screen.getAllByRole('heading', { level }).map((h) => h.textContent);
+  expect(names(2)[0]).toBe('Lamps');
+  // The lamp of the opening is not on the shelf again
+  expect(names(3).slice(0, 4)).toEqual([
+    'Axe lamp',
+    'Branch and cage lamp',
+    'The two friends lamp',
+    'Stone and wood lamp',
+  ]);
+  expect(names(3).slice(4, 7)).toEqual(['Boards', 'Clocks', 'Decor']);
+  expect(screen.queryByText('Rackets')).toBeNull();
+  expect(screen.getByRole('link', { name: /Boards.*See all 15/ }).getAttribute('href')).toBe('/en/pieces?show=board');
   expect(screen.getByText(/There is no delivery/)).toBeTruthy();
+  cleanup();
+  // A real photo brings the category to the home page
+  open('/en', change('racket', { photo: '/picture/new' }));
+  expect(screen.getByRole('heading', { name: 'Rackets' })).toBeTruthy();
+});
+
+test('home: a sold lamp leaves the opening, and a new photo replaces the cut-out picture', () => {
+  open('/en');
+  expect(screen.getByRole('link', { name: /^Trunk ring lamp/ }).getAttribute('href')).toBe('/en/pieces/ring-lamp');
+  expect(document.querySelector('img[src="/cut/axe-lamp.webp"]')).toBeTruthy();
+  cleanup();
+  const products = change('axe-lamp', { photo: '/picture/new' }).map((p) =>
+    p.id === 'ring-lamp' ? { ...p, state: 'sold' as const } : p,
+  );
+  open('/en', products);
+  expect(screen.queryByRole('link', { name: /^Trunk ring lamp/ })).toBeNull();
+  expect(document.querySelector('img[src="/cut/axe-lamp.webp"]')).toBeNull();
+  expect(document.querySelector('img[src="/picture/new"]')).toBeTruthy();
+});
+
+test('home: the switch turns the light on and off', () => {
+  open('/en');
+  fireEvent.click(screen.getByRole('button', { name: 'Turn the light on' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Turn the light off' }));
+  expect(screen.getByRole('button', { name: 'Turn the light on' })).toBeTruthy();
 });
 
 test('a board is ordered in the size that people choose, with its own price', () => {
@@ -259,7 +292,8 @@ test('the shop info is used everywhere', () => {
   expect(screen.getByText('Every day, 9 to 5')).toBeTruthy();
   expect(document.querySelector('a[href*="instagram"]')).toBeNull();
   const orders = [...document.querySelectorAll<HTMLAnchorElement>('a[href*="wa.me"]')];
-  expect(orders.length).toBeGreaterThan(5);
+  // Four on the shelf and one at the bottom
+  expect(orders).toHaveLength(5);
   expect(orders.every((a) => a.href.startsWith('https://wa.me/9613123456?'))).toBe(true);
 });
 

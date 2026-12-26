@@ -27,12 +27,12 @@ export const starterInfo: Info = {
   phone: '+961 71 109 205',
   instagram: 'jouzorwood',
   headline: {
-    ar: 'لمبات وطبليات خشب، مصنوعة يدوياً في عدلون',
-    en: 'Wood lamps and boards, made by hand in Aadloun',
+    ar: 'خشب يضيء بيتك',
+    en: 'Wood that lights your home',
   },
   lead: {
-    ar: 'نبدأ من غصن أو جذر أو جذع، ونترك شكله كما كبر. اختر قطعتك واطلبها عبر واتساب.',
-    en: 'We start with a branch, a root or a trunk, and keep the shape it grew into. Choose your piece and order it on WhatsApp.',
+    ar: 'لمبات وطبليات وساعات نصنعها بأيدينا في عدلون، ونترك الخشب على شكله كما كبر.',
+    en: 'Lamps, boards and clocks, made by hand in Aadloun. We keep the shape the wood grew into.',
   },
   hours: { ar: '', en: '' },
   notice: { ar: '', en: '' },

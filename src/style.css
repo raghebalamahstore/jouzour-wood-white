@@ -284,6 +284,323 @@
     opacity: 1;
   }
 
+  /* The opening. It reaches up behind the header */
+  .hero {
+    --lamp: min(44vw, 66svh, 38rem);
+    --x: 31%;
+    position: relative;
+    display: grid;
+    align-items: center;
+    min-height: min(calc(100svh - 5.5rem), 54rem, 74vw);
+  }
+  .hero:dir(ltr) {
+    --x: 69%;
+  }
+  .hero-back {
+    position: absolute;
+    z-index: -1;
+    inset: -12rem 0 0;
+    overflow: clip;
+  }
+  /* A room with the light off */
+  .hero-back::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: #2a1a0e;
+    opacity: 0.11;
+    transition: opacity 1.1s var(--ease-soft);
+  }
+  .lit .hero-back::before {
+    opacity: 0;
+  }
+  .glow,
+  .hero .rings {
+    position: absolute;
+    left: var(--x);
+    top: calc(12rem + (100% - 12rem) * 0.46);
+  }
+  .glow {
+    width: 94rem;
+    height: 94rem;
+    margin: -47rem 0 0 -47rem;
+    background: radial-gradient(
+      closest-side,
+      rgb(255 190 96 / 0.62),
+      rgb(255 211 145 / 0.3) 34%,
+      rgb(255 232 196 / 0.12) 62%,
+      transparent
+    );
+    opacity: 0;
+    transform: scale(0.5);
+    transition:
+      opacity 0.9s var(--ease-soft),
+      transform 1.3s var(--ease-soft);
+  }
+  .lit .glow {
+    opacity: 1;
+    transform: none;
+  }
+  [data-theme='night'] .lit .glow {
+    opacity: 0.45;
+  }
+  .hero-text {
+    position: relative;
+    z-index: 1;
+    width: 48%;
+    padding-block: 1rem 4rem;
+  }
+  .hero-lamp {
+    position: absolute;
+    left: var(--x);
+    top: 46%;
+    width: var(--lamp);
+    transform: translate(-50%, -50%);
+  }
+  .hero-lamp::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: auto 8% -2% 6%;
+    height: 9%;
+    background: radial-gradient(closest-side, rgb(30 14 4 / 0.45), transparent);
+  }
+  .hero-lamp img {
+    width: 100%;
+    height: auto;
+  }
+  .hero-lamp .on {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 0.35s;
+  }
+  .lit .on {
+    opacity: 1;
+  }
+  .hero-foot {
+    position: absolute;
+    left: var(--x);
+    bottom: 0.5rem;
+    display: flex;
+    align-items: center;
+    gap: 1.75rem;
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+  .switch {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 3rem;
+    font-weight: 500;
+  }
+  .switch-knob {
+    width: 3.6rem;
+    height: 2rem;
+    padding: 0.25rem;
+    border-radius: 1rem;
+    background: var(--color-edge);
+    transition: background 0.3s;
+    direction: ltr;
+  }
+  .switch-knob::after {
+    content: '';
+    display: block;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.25s var(--ease-soft);
+  }
+  .lit .switch-knob {
+    background: var(--color-main);
+  }
+  .lit .switch-knob::after {
+    background: #ffc46b;
+    transform: translateX(1.6rem);
+  }
+  @media (width < 48rem) {
+    .hero {
+      --lamp: min(86vw, 26rem);
+      --x: 50% !important;
+      display: block;
+      min-height: 0;
+      padding-bottom: calc(var(--lamp) * 1.12 + 5.75rem);
+    }
+    .hero-text {
+      width: auto;
+      padding-block: 1rem 0;
+    }
+    .hero-lamp {
+      top: auto;
+      bottom: 4.5rem;
+      transform: translateX(-50%);
+    }
+    .glow,
+    .hero .rings {
+      top: calc(100% - 4.5rem - var(--lamp) * 0.56);
+    }
+    .glow {
+      width: 56rem;
+      height: 56rem;
+      margin: -28rem 0 0 -28rem;
+    }
+  }
+
+  /* The rings of the tree */
+  .rings {
+    width: calc(var(--lamp) * 4.1);
+    max-width: none;
+    height: calc(var(--lamp) * 4.1);
+    transform: translate(-50%, -50%);
+    fill: none;
+    stroke: var(--color-root);
+    stroke-width: 2.2;
+    pointer-events: none;
+  }
+  .rings path {
+    stroke-dasharray: 1;
+  }
+  /* Strong around the lamp, quiet behind the words */
+  .hero .rings {
+    mask: radial-gradient(closest-side, #000 27%, rgb(0 0 0 / 0.2) 40%, rgb(0 0 0 / 0.13));
+  }
+  .hero .rings path {
+    animation: grow 1.5s var(--ease-soft) both;
+  }
+
+  /* A plank of the shelf, with one piece on it */
+  .stand {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    height: clamp(17rem, 34vw, 28rem);
+    border-bottom: 10px solid;
+    border-image: linear-gradient(90deg, #c98d4f, #a8692f 40%, #c58546 70%, #a4652c) 1;
+  }
+  .stand img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .cut,
+  .stand .cut {
+    width: auto;
+    max-width: 100%;
+    object-fit: contain;
+    object-position: 50% 100%;
+  }
+  .stand .room {
+    position: absolute;
+    inset: 0;
+    clip-path: circle(0 at 50% 60%);
+    transition: clip-path 0.55s var(--ease-soft);
+  }
+  @media (hover: hover) {
+    a:hover > .stand .room {
+      clip-path: circle(120% at 50% 60%);
+    }
+  }
+  a:focus-visible > .stand .room {
+    clip-path: circle(120% at 50% 60%);
+  }
+
+  /* The dark part of the home page */
+  .story {
+    --lamp: 26rem;
+    position: relative;
+    display: grid;
+    overflow: clip;
+    view-timeline: --story block;
+  }
+  .story > img {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    max-height: 32rem;
+    object-fit: cover;
+  }
+  .story-text {
+    position: relative;
+    align-self: center;
+    padding: 4rem max(1rem, calc((100vw - 74rem) / 2 + 1rem));
+  }
+  .story .rings {
+    position: absolute;
+    left: 50%;
+    top: 75%;
+    opacity: 0.3;
+  }
+  @media (width >= 48rem) {
+    .story {
+      grid-template-columns: 1fr 1fr;
+      min-height: 40rem;
+    }
+    .story > img {
+      position: absolute;
+      inset-block: 0;
+      inset-inline-end: 0;
+      width: 50%;
+      max-height: none;
+    }
+    .story-text {
+      padding-inline-end: 3rem;
+    }
+    .story .rings {
+      top: 50%;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      .story .rings path {
+        animation: grow linear both;
+        animation-delay: 0s !important;
+        animation-timeline: --story;
+        animation-range: entry 20% cover 55%;
+      }
+    }
+  }
+
+  /* One big piece for each category */
+  .tiles {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3rem 1rem;
+  }
+  .tiles li:first-child:nth-last-child(odd) {
+    grid-column: 1 / -1;
+  }
+  .tile {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    height: 15rem;
+  }
+  li:first-child:nth-last-child(odd) .tile {
+    height: 23rem;
+  }
+  .tile img {
+    filter: drop-shadow(0 18px 16px rgb(43 22 8 / 0.24));
+    transition: transform 0.45s var(--ease-soft);
+  }
+  a:hover .tile img {
+    transform: translateY(-8px);
+  }
+  @media (width >= 48rem) {
+    .tiles {
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4rem 1.75rem;
+    }
+    .tiles li:first-child:nth-last-child(n) {
+      grid-column: auto;
+    }
+    .tiles .tile {
+      height: clamp(18rem, 34vw, 31rem) !important;
+    }
+  }
+
   /* Roots that grow while the page moves. Without scroll animations they are simply there */
   .root {
     fill: none;

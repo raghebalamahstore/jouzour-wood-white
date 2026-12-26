@@ -1,4 +1,5 @@
 import { inLanguage, money, orderMessage, Product, similarMessage, whatsapp } from '../shared/shop';
+import { cutOf } from './cuts';
 import { usePage } from './page';
 
 export function Tags({ product }: { product: Product }) {
@@ -15,27 +16,31 @@ export const priceText = (product: Product) => {
   return prices.map(money).join(' / ');
 };
 
-export function Card({ product, big = false }: { product: Product; big?: boolean }) {
+// On the shelf a piece stands without its background, and its photo shows when the mouse is on it
+export function Card({ product, shelf = false }: { product: Product; shelf?: boolean }) {
   const { language, info, t, to } = usePage();
   const name = inLanguage(product.name, language);
   const page = to(`/pieces/${product.id}`);
   const price = priceText(product);
   const free = product.state === 'available';
+  const cut = shelf ? cutOf(product) : null;
   return (
     <div className="flex h-full flex-col">
       <a href={page} className="group block">
-        <span className={`photo aspect-3/4 ${free ? '' : 'gone'}`}>
+        <span className={`${shelf ? 'stand' : 'photo aspect-3/4'} ${free ? '' : 'gone'}`}>
+          {cut && <img src={cut.src} alt="" loading="lazy" className="cut" style={{ height: `${cut.tall}%` }} />}
           <img
             src={product.photo}
             alt=""
             loading="lazy"
+            className={cut ? 'room' : ''}
             style={{ objectPosition: `${product.focus}% 50%`, viewTransitionName: `piece-${product.id}` }}
           />
           <span className="absolute start-2.5 top-2.5 z-1 flex">
             <Tags product={product} />
           </span>
         </span>
-        <h3 className={`mt-3 group-hover:underline ${big ? 'text-2xl' : 'text-lg'}`}>{name}</h3>
+        <h3 className={`mt-3 group-hover:underline ${shelf ? 'text-xl' : 'text-lg'}`}>{name}</h3>
       </a>
       {(price || free) && (
         <p className={`mt-1 ${price ? 'font-semibold' : 'text-quiet'}`}>

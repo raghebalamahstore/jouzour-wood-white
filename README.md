@@ -58,6 +58,8 @@ Every push to `main` updates the website. The pieces on the admin page stay as t
 | Themes (white, wood, night), and which one is first | `shared/theme.ts`, `src/style.css`                                 |
 | Logo                                                | `public/logo.webp`, `public/logo-small.webp`, `public/favicon.png` |
 | Colors and fonts                                    | `src/style.css`                                                    |
+| The opening, with the lamp that lights up           | `src/Hero.tsx`, `src/Rings.tsx`, `public/cut`                      |
+| Pictures without a background                       | `src/cuts.ts`, `public/cut`                                        |
 | The 3D lamp                                         | `src/lampScene.ts`, `src/Lamp.tsx`                                 |
 | Server: pages, admin sign-in, storage               | `worker/`                                                          |
 

@@ -13,6 +13,7 @@
       "/*",
       "!/assets/*",
       "!/photos/*",
+      "!/cut/*",
       "!/favicon.png",
       "!/logo.webp",
       "!/logo-small.webp",

@@ -12,7 +12,7 @@ function quiet() {
   );
 }
 
-// The lamp that opens the website. First a picture, then the same lamp in 3D, which lights up by itself
+// The burnt block lamp, on its own page. First a picture, then the same lamp in 3D, which lights up by itself
 export function Lamp({ t }: { t: Text }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [scene, setScene] = useState<LampScene | null>(null);
@@ -65,7 +65,6 @@ export function Lamp({ t }: { t: Text }) {
           width="900"
           height="900"
           alt={scene ? '' : t.lampLabel}
-          fetchPriority="high"
           className={`absolute inset-0 size-full ${scene ? 'invisible' : ''}`}
         />
         <canvas

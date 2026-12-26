@@ -90,7 +90,7 @@ function Shell({ route, children }: { route: Route; children: ReactNode }) {
           {inLanguage(info.notice, language)}
         </aside>
       )}
-      <header className="wrap flex flex-wrap items-center gap-x-6 pt-3">
+      <header className="relative z-2 wrap flex flex-wrap items-center gap-x-6 pt-3">
         <a href={to('/')} className="me-auto flex items-center gap-3" aria-label={shop.name[language]}>
           <Logo small className="size-16" />
           <span className="font-display text-2xl leading-tight font-bold">{shop.name[language]}</span>

@@ -12,6 +12,7 @@ import {
   whatsapp,
 } from '../shared/shop';
 import { Grid, Tags } from './Card';
+import { Lamp } from './Lamp';
 import { usePage } from './page';
 import { SizePicker } from './SizePicker';
 
@@ -64,6 +65,7 @@ export function Piece({
               ))}
             </div>
           )}
+          {product.id === 'block-lamp' && <Lamp t={t} />}
         </div>
         <div className="grid justify-items-start gap-5 md:sticky md:top-6">
           <div>

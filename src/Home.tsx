@@ -1,7 +1,9 @@
-import { Catalog, inLanguage, Product, Section, sections, shop, whatsapp } from '../shared/shop';
-import { Card, Grid } from './Card';
-import { Lamp } from './Lamp';
+import { Catalog, Category, inLanguage, Product, Section, sections, shop, whatsapp } from '../shared/shop';
+import { Card } from './Card';
+import { cutOf, isSketch } from './cuts';
+import { Hero } from './Hero';
 import { usePage } from './page';
+import { Rings } from './Rings';
 
 // What people can still buy comes first
 const sorted = (list: Product[]) => [
@@ -10,113 +12,107 @@ const sorted = (list: Product[]) => [
 ];
 
 export function Home({ products, categories }: Catalog) {
-  const { language, info, t, to } = usePage();
+  const { t } = usePage();
   const filled = sections(categories)
     .map((section) => ({
       ...section,
       pieces: section.ids.flatMap((id) => sorted(products.filter((p) => p.type === id))),
     }))
     .filter((section) => section.pieces.length > 0);
-  // The first one is big, the second one has rows, and the others stand side by side
-  const [first, second, ...others] = filled;
+  // The first category stands on the shelf. Each of the others shows one piece
+  const [first, ...others] = filled;
+  // The lamp of the opening is already on the page
+  const shelf = (first?.pieces ?? []).filter((p) => p.id !== 'ring-lamp').slice(0, 4);
+  const tiles = others.filter(({ pieces }) => !pieces.every(isSketch));
 
   return (
     <>
-      <section className="wrap grid items-center gap-4 pt-6 md:grid-cols-2 md:pt-10">
-        <div className="z-1">
-          <h1 className="text-4xl lg:text-6xl">{inLanguage(info.headline, language)}</h1>
-          <p className="mt-4 max-w-md text-lg text-quiet">{inLanguage(info.lead, language)}</p>
-          <a className="button mt-6" href={to('/pieces')}>
-            {t.seePieces}
-          </a>
-        </div>
-        <Lamp t={t} />
-      </section>
+      <Hero products={products} />
 
-      {first && (
-        <section className="wrap pt-16 md:pt-24" aria-labelledby={first.category.id}>
+      {first && shelf.length > 0 && (
+        <section className="wrap pt-16 md:pt-28" aria-labelledby={first.category.id}>
           <SectionHead section={first} count={first.pieces.length} />
-          <div className="grid gap-x-6 gap-y-8 md:grid-cols-2">
-            <Card product={first.pieces[0]} big />
-            <ul className="grid grid-cols-2 content-between gap-x-4 gap-y-8 md:gap-x-6">
-              {first.pieces.slice(1, 5).map((product) => (
-                <li key={product.id}>
-                  <Card product={product} />
-                </li>
-              ))}
-            </ul>
-          </div>
+          <ul className="grid grid-cols-2 gap-x-4 gap-y-10 md:grid-cols-4 md:gap-x-7">
+            {shelf.map((product) => (
+              <li key={product.id}>
+                <Card product={product} shelf />
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 
-      {second && (
-        <section className="mt-16 bg-tint py-16 md:mt-24 md:py-24" aria-labelledby={second.category.id}>
-          <div className="wrap">
-            <SectionHead section={second} count={second.pieces.length} />
-            {[second.category, ...second.below].map((part) => {
-              const some = second.pieces.filter((p) => p.type === part.id);
-              return (
-                some.length > 0 && (
-                  <div key={part.id} className="not-last:mb-12">
-                    {part !== second.category && <h3 className="mb-5 text-2xl">{inLanguage(part.name, language)}</h3>}
-                    <Grid products={some.slice(0, 4)} row />
-                  </div>
-                )
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {others.length > 0 && (
-        <div className="wrap grid gap-x-6 gap-y-16 pt-16 md:grid-cols-3 md:pt-24">
-          {others.map(({ category, pieces }) => (
-            <section key={category.id} aria-labelledby={category.id} className="grid content-start">
-              <h2 id={category.id} className="text-3xl wrap-break-word">
-                {inLanguage(category.name, language)}
-              </h2>
-              <p className="mt-2 mb-5 text-quiet">{inLanguage(category.text, language)}</p>
-              <Card product={pieces[0]} />
-              {pieces.length > 1 && (
-                <p className="mt-1">
-                  <a className="link" href={`${to('/pieces')}?show=${category.id}`}>
-                    {t.seeAll(pieces.length)}
-                  </a>
-                </p>
-              )}
-            </section>
-          ))}
-        </div>
-      )}
-
-      <section className="wrap pt-16 md:pt-24" aria-labelledby="how">
-        <h2 id="how" className="text-3xl md:text-5xl">
-          {t.howTitle}
-        </h2>
-        <ol className="mt-8 grid gap-6 md:grid-cols-3">
-          {t.how.map((step, i) => (
-            <li key={step.name} className="grid grid-cols-[auto_1fr] gap-x-4 border-t-2 border-ink pt-4">
-              <span className="font-display text-4xl leading-none font-bold text-main" aria-hidden="true">
-                {i + 1}
-              </span>
-              <div>
-                <h3 className="text-xl">{step.name}</h3>
-                <p className="mt-1 text-quiet">{step.text}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      <section id="about" className="py-16 text-center md:py-24" aria-labelledby="roots">
-        <div className="wrap">
-          <h2 id="roots" className="mx-auto max-w-2xl text-3xl md:text-5xl">
+      <section id="about" className="soil story mt-16 md:mt-28" aria-labelledby="roots">
+        <Rings />
+        <div className="story-text">
+          <h2 id="roots" className="text-3xl md:text-5xl">
             {t.rootsTitle}
           </h2>
-          <p className="mx-auto mt-5 max-w-xl text-lg text-quiet">{t.roots}</p>
+          <p className="mt-5 max-w-md text-lg text-quiet">{t.roots}</p>
+        </div>
+        <img src="/photos/cage-lamp.webp" width="1000" height="1095" alt="" loading="lazy" />
+      </section>
+
+      {tiles.length > 0 && (
+        <section className="wrap pt-16 md:pt-28" aria-labelledby="rest">
+          <h2 id="rest" className="text-3xl md:text-5xl">
+            {t.restTitle}
+          </h2>
+          <ul className="tiles mt-8 md:mt-12">
+            {tiles.map(({ category, pieces }) => (
+              <li key={category.id}>
+                <Tile category={category} pieces={pieces} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className="mt-16 bg-tint py-16 md:mt-28 md:py-24" aria-labelledby="how">
+        <div className="wrap">
+          <h2 id="how" className="text-3xl md:text-5xl">
+            {t.howTitle}
+          </h2>
+          <ol className="mt-8 grid gap-6 md:grid-cols-3">
+            {t.how.map((step, i) => (
+              <li key={step.name} className="grid grid-cols-[auto_1fr] gap-x-4 border-t-2 border-ink pt-4">
+                <span className="font-display text-4xl leading-none font-bold text-main" aria-hidden="true">
+                  {i + 1}
+                </span>
+                <div>
+                  <h3 className="text-xl">{step.name}</h3>
+                  <p className="mt-1 text-quiet">{step.text}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
         </div>
       </section>
     </>
+  );
+}
+
+function Tile({ category, pieces }: { category: Category; pieces: Product[] }) {
+  const { language, t, to } = usePage();
+  const shown = pieces.filter((p) => !isSketch(p));
+  // A piece without its background looks best here
+  const product = shown.find(cutOf) ?? shown[0];
+  const cut = cutOf(product);
+  return (
+    <a className="group block" href={`${to('/pieces')}?show=${category.id}`}>
+      <span className="tile">
+        {cut ? (
+          <img src={cut.src} alt="" loading="lazy" className="cut" style={{ height: `${cut.tall}%` }} />
+        ) : (
+          <img src={product.photo} alt="" loading="lazy" className="h-4/5 rounded object-cover" />
+        )}
+      </span>
+      <h3 className="mt-6 text-2xl wrap-break-word group-hover:underline md:text-3xl">
+        {inLanguage(category.name, language)}
+      </h3>
+      <span className="mt-1 block text-quiet">{inLanguage(category.text, language)}</span>
+      <span className="link">{t.seeAll(pieces.length)}</span>
+    </a>
   );
 }
 
