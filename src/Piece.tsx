@@ -39,6 +39,19 @@ export function Piece({
 
   return (
     <div className="wrap pt-4 md:pt-8">
+      <a className="button second mb-5 gap-2" href={list}>
+        {/* Points back: to the right in Arabic */}
+        <svg
+          viewBox="0 0 20 20"
+          className="size-5 rtl:-scale-x-100"
+          fill="none"
+          stroke="currentColor"
+          aria-hidden="true"
+        >
+          <path d="M12.5 4 6.5 10l6 6" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        {t.backTo(section ? inLanguage(section.category.name, language) : t.pieces)}
+      </a>
       <div className="grid items-start gap-x-12 gap-y-6 md:grid-cols-2">
         <div className="grid min-w-0 gap-3">
           <span className={`photo mx-auto w-fit ${free ? '' : 'gone'}`}>
@@ -69,18 +82,13 @@ export function Piece({
         </div>
         <div className="grid justify-items-start gap-5 md:sticky md:top-6">
           <div>
-            {section && (
-              <a className="link" href={list}>
-                {inLanguage(section.category.name, language)}
-              </a>
-            )}
-            <h1 className="mt-1 text-4xl md:text-5xl">{inLanguage(product.name, language)}</h1>
+            <h1 className="text-4xl md:text-5xl">{inLanguage(product.name, language)}</h1>
           </div>
           <p className="max-w-prose text-lg">{inLanguage(product.text, language)}</p>
           {free ? (
             <>
               {product.kind && <p className="font-semibold text-main">{product.kind === 'one' ? t.one : t.again}</p>}
-              {product.twoSizes && <SizePicker size={size} onSize={setSize} />}
+              {product.twoSizes && <SizePicker product={product} size={size} onSize={setSize} />}
               <p className={price ? 'font-display text-3xl font-bold' : 'text-quiet'} aria-live="polite">
                 {price ? <bdi dir="ltr">{money(price)}</bdi> : t.askPrice}
               </p>

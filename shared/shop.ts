@@ -31,8 +31,8 @@ export const starterInfo: Info = {
     en: 'Wood that lights your home',
   },
   lead: {
-    ar: 'لمبات وطبليات وساعات نصنعها بأيدينا في عدلون، ونترك الخشب على شكله كما كبر.',
-    en: 'Lamps, boards and clocks, made by hand in Aadloun. We keep the shape the wood grew into.',
+    ar: 'إنارة وألواح تقطيع وساعات نصنعها بأيدينا في عدلون، ونترك الخشب على شكله كما كبر.',
+    en: 'Lamps, cutting boards and clocks, made by hand in Aadloun. We keep the shape the wood grew into.',
   },
   hours: { ar: '', en: '' },
   notice: { ar: '', en: '' },
@@ -60,7 +60,7 @@ export const sizes = {
 export const thickness = 2.5;
 export type Size = keyof typeof sizes;
 
-// The admin makes these. "under" puts one below another, like the knife blocks below the boards
+// The admin makes these. "under" puts one below another, like small lamps below the lamps
 export type Category = { id: string; name: Both; text: Both; under: string | null };
 // These two stay special when the admin gives them another name
 export const isLamp = (category: string) => category === 'lamp';

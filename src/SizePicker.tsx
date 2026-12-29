@@ -1,8 +1,9 @@
-import { Size, sizes, sizeText, thickness } from '../shared/shop';
+import { money, priceOf, Product, Size, sizes, sizeText, thickness } from '../shared/shop';
 import { usePage } from './page';
 
 // Both boards beside an A4 page, in their real proportions. One unit is one centimetre
-export function SizePicker({ size, onSize }: { size: Size; onSize: (size: Size) => void }) {
+type Props = { product: Product; size: Size; onSize: (size: Size) => void };
+export function SizePicker({ product, size, onSize }: Props) {
   const { language, t } = usePage();
   const { long, wide } = sizes[size];
   return (
@@ -10,9 +11,14 @@ export function SizePicker({ size, onSize }: { size: Size; onSize: (size: Size) 
       <legend className="mb-3 font-semibold">{t.size}</legend>
       <div className="grid grid-cols-2 gap-2">
         {(Object.keys(sizes) as Size[]).map((key) => (
-          <label key={key} className="choice cursor-pointer">
+          <label key={key} className="choice cursor-pointer flex-col">
             <input type="radio" name="size" className="sr-only" checked={size === key} onChange={() => onSize(key)} />
-            {sizeText(key, language)}
+            <span>{sizeText(key, language)}</span>
+            {priceOf(product, key) && (
+              <bdi dir="ltr" className="font-bold">
+                {money(priceOf(product, key)!)}
+              </bdi>
+            )}
           </label>
         ))}
       </div>

@@ -257,6 +257,18 @@
     opacity: 0.55;
   }
 
+  /* The question for the size of a board */
+  .ask {
+    width: min(24rem, calc(100vw - 2rem));
+    margin: auto;
+    border-radius: 8px;
+    background: var(--color-page);
+    color: var(--color-ink);
+  }
+  .ask::backdrop {
+    background: rgb(30 14 4 / 0.6);
+  }
+
   .menu {
     box-shadow: 0 10px 30px rgb(46 24 7 / 0.22);
   }
@@ -284,7 +296,7 @@
     opacity: 1;
   }
 
-  /* The opening. It reaches up behind the header */
+  /* The lamp that lights up */
   .hero {
     --lamp: min(44vw, 66svh, 38rem);
     --x: 31%;
@@ -299,8 +311,9 @@
   .hero-back {
     position: absolute;
     z-index: -1;
-    inset: -12rem 0 0;
+    inset: -6rem 0 0;
     overflow: clip;
+    mask: linear-gradient(transparent, #000 10rem);
   }
   /* A room with the light off */
   .hero-back::before {
@@ -318,7 +331,7 @@
   .hero .rings {
     position: absolute;
     left: var(--x);
-    top: calc(12rem + (100% - 12rem) * 0.46);
+    top: calc(6rem + (100% - 6rem) * 0.46);
   }
   .glow {
     width: 94rem;
@@ -560,44 +573,6 @@
         animation-timeline: --story;
         animation-range: entry 20% cover 55%;
       }
-    }
-  }
-
-  /* One big piece for each category */
-  .tiles {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 3rem 1rem;
-  }
-  .tiles li:first-child:nth-last-child(odd) {
-    grid-column: 1 / -1;
-  }
-  .tile {
-    display: flex;
-    align-items: flex-end;
-    justify-content: center;
-    height: 15rem;
-  }
-  li:first-child:nth-last-child(odd) .tile {
-    height: 23rem;
-  }
-  .tile img {
-    filter: drop-shadow(0 18px 16px rgb(43 22 8 / 0.24));
-    transition: transform 0.45s var(--ease-soft);
-  }
-  a:hover .tile img {
-    transform: translateY(-8px);
-  }
-  @media (width >= 48rem) {
-    .tiles {
-      grid-template-columns: repeat(3, 1fr);
-      gap: 4rem 1.75rem;
-    }
-    .tiles li:first-child:nth-last-child(n) {
-      grid-column: auto;
-    }
-    .tiles .tile {
-      height: clamp(18rem, 34vw, 31rem) !important;
     }
   }
 

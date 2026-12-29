@@ -28,7 +28,7 @@ Every push to `main` updates the website. The pieces on the admin page stay as t
 - **Categories**: rename, add, move up or down, and delete empty ones. A category can be its own section or sit below
   another one. Customers do not see an empty category.
 - Add, edit and delete pieces. Photos from a phone are made smaller before they are sent.
-- Only boards (طبليات) have sizes: small 39 × 22 cm and large 45 × 26 cm, each with its own price.
+- Only boards (ألواح تقطيع) have sizes: small 39 × 22 cm and large 45 × 26 cm, each with its own price.
 - **Shop info**: the phone and WhatsApp number, Instagram, opening hours, the headline of the home page, and a notice
   above every page, like "closed this week".
 - A piece can have up to 6 photos. The first one is shown in the lists.
@@ -40,11 +40,10 @@ Every push to `main` updates the website. The pieces on the admin page stay as t
 
 ## Still to check with the shop
 
-- [ ] Prices of all pieces
+- [ ] Prices of all pieces. The boards are $28 (39 × 22) and $38 (45 × 26)
 - [ ] Do the photos show the real pieces? `half-log-lamp` and `heart-candle` carry a "Meta AI" mark
-- [ ] Do all boards come in both sizes?
 - [ ] Rackets: real photos and text. Now there is only a sketch
-- [ ] Which clocks, knife blocks and decor can be made again?
+- [ ] Which clocks, knife holders and decor can be made again?
 - [ ] The Arabic and English texts
 
 ## Where things are

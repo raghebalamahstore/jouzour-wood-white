@@ -104,7 +104,8 @@ export default {
       }
     } catch (error) {
       console.error(error);
-      return json({ error: 'server' }, 503);
+      // The reason, so a problem with the database can be found from the browser
+      return json({ error: 'server', reason: String(error) }, 503);
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') return text('', 'text/plain', 405);
     if (pathname === '/robots.txt') return text(robots(url.origin), 'text/plain');

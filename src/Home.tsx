@@ -1,6 +1,6 @@
-import { Catalog, Category, inLanguage, Product, Section, sections, shop, whatsapp } from '../shared/shop';
+import { Catalog, inLanguage, Product, Section, sections, shop, whatsapp } from '../shared/shop';
 import { Card } from './Card';
-import { cutOf, isSketch } from './cuts';
+import { isSketch } from './cuts';
 import { Hero } from './Hero';
 import { usePage } from './page';
 import { Rings } from './Rings';
@@ -12,25 +12,33 @@ const sorted = (list: Product[]) => [
 ];
 
 export function Home({ products, categories }: Catalog) {
-  const { t } = usePage();
+  const { language, t, to } = usePage();
   const filled = sections(categories)
     .map((section) => ({
       ...section,
       pieces: section.ids.flatMap((id) => sorted(products.filter((p) => p.type === id))),
     }))
     .filter((section) => section.pieces.length > 0);
-  // The first category stands on the shelf. Each of the others shows one piece
-  const [first, ...others] = filled;
-  // The lamp of the opening is already on the page
+  const real = filled.filter(({ pieces }) => !pieces.every(isSketch));
+  const [first, ...others] = real;
+  // The lamp that lights up has its own place below
   const shelf = (first?.pieces ?? []).filter((p) => p.id !== 'ring-lamp').slice(0, 4);
-  const tiles = others.filter(({ pieces }) => !pieces.every(isSketch));
 
   return (
     <>
-      <Hero products={products} />
+      <section className="wrap pt-6 md:pt-10">
+        <h1 className="text-3xl md:text-5xl">{t.homeTitle}</h1>
+        <nav aria-label={t.show} className="mt-4 flex flex-wrap gap-2">
+          {filled.map(({ category }) => (
+            <a key={category.id} className="choice" href={`${to('/pieces')}?show=${category.id}`}>
+              {inLanguage(category.name, language)}
+            </a>
+          ))}
+        </nav>
+      </section>
 
       {first && shelf.length > 0 && (
-        <section className="wrap pt-16 md:pt-28" aria-labelledby={first.category.id}>
+        <section className="wrap pt-10 md:pt-14" aria-labelledby={first.category.id}>
           <SectionHead section={first} count={first.pieces.length} />
           <ul className="grid grid-cols-2 gap-x-4 gap-y-10 md:grid-cols-4 md:gap-x-7">
             {shelf.map((product) => (
@@ -42,7 +50,34 @@ export function Home({ products, categories }: Catalog) {
         </section>
       )}
 
-      <section id="about" className="soil story mt-16 md:mt-28" aria-labelledby="roots">
+      {/* Full rows only: four pieces, or two in half of the width */}
+      <div className="wrap grid gap-x-7 md:grid-cols-4">
+        {others.map((section) => {
+          const { category, pieces } = section;
+          const shown = pieces.filter((p) => !isSketch(p)).slice(0, pieces.length < 4 ? 2 : 4);
+          const wide = shown.length > 2;
+          return (
+            <section
+              key={category.id}
+              className={`min-w-0 pt-16 md:pt-24 ${wide ? 'md:col-span-4' : 'md:col-span-2'}`}
+              aria-labelledby={category.id}
+            >
+              <SectionHead section={section} count={pieces.length} />
+              <ul className={`grid grid-cols-2 gap-x-4 gap-y-8 md:gap-x-7 ${wide ? 'md:grid-cols-4' : ''}`}>
+                {shown.map((product) => (
+                  <li key={product.id}>
+                    <Card product={product} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
+
+      <Hero products={products} />
+
+      <section id="about" className="soil story" aria-labelledby="roots">
         <Rings />
         <div className="story-text">
           <h2 id="roots" className="text-3xl md:text-5xl">
@@ -53,22 +88,7 @@ export function Home({ products, categories }: Catalog) {
         <img src="/photos/cage-lamp.webp" width="1000" height="1095" alt="" loading="lazy" />
       </section>
 
-      {tiles.length > 0 && (
-        <section className="wrap pt-16 md:pt-28" aria-labelledby="rest">
-          <h2 id="rest" className="text-3xl md:text-5xl">
-            {t.restTitle}
-          </h2>
-          <ul className="tiles mt-8 md:mt-12">
-            {tiles.map(({ category, pieces }) => (
-              <li key={category.id}>
-                <Tile category={category} pieces={pieces} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section className="mt-16 bg-tint py-16 md:mt-28 md:py-24" aria-labelledby="how">
+      <section className="bg-tint py-16 md:py-24" aria-labelledby="how">
         <div className="wrap">
           <h2 id="how" className="text-3xl md:text-5xl">
             {t.howTitle}
@@ -89,30 +109,6 @@ export function Home({ products, categories }: Catalog) {
         </div>
       </section>
     </>
-  );
-}
-
-function Tile({ category, pieces }: { category: Category; pieces: Product[] }) {
-  const { language, t, to } = usePage();
-  const shown = pieces.filter((p) => !isSketch(p));
-  // A piece without its background looks best here
-  const product = shown.find(cutOf) ?? shown[0];
-  const cut = cutOf(product);
-  return (
-    <a className="group block" href={`${to('/pieces')}?show=${category.id}`}>
-      <span className="tile">
-        {cut ? (
-          <img src={cut.src} alt="" loading="lazy" className="cut" style={{ height: `${cut.tall}%` }} />
-        ) : (
-          <img src={product.photo} alt="" loading="lazy" className="h-4/5 rounded object-cover" />
-        )}
-      </span>
-      <h3 className="mt-6 text-2xl wrap-break-word group-hover:underline md:text-3xl">
-        {inLanguage(category.name, language)}
-      </h3>
-      <span className="mt-1 block text-quiet">{inLanguage(category.text, language)}</span>
-      <span className="link">{t.seeAll(pieces.length)}</span>
-    </a>
   );
 }
 

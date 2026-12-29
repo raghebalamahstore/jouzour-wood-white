@@ -92,7 +92,7 @@ test('only the boards have sizes', () => {
 test('every lamp is one of a kind, and the sections are the ones the shop asked for', () => {
   expect(starter.filter((p) => p.type === 'lamp').every((p) => p.kind === 'one')).toBe(true);
   const parts = sections(starterCategories).map((s) => s.ids);
-  expect(parts).toEqual([['lamp'], ['board', 'knives'], ['clock'], ['decor'], ['racket']]);
+  expect(parts).toEqual([['lamp'], ['board'], ['knives'], ['clock'], ['decor'], ['racket']]);
   expect(starter.every((p) => parts.flat().includes(p.type))).toBe(true);
 });
 
@@ -202,7 +202,8 @@ test('the admin renames, adds, sorts and deletes categories', async () => {
   env.DB = freshServer();
   expect(await ids()).toEqual(turned.slice(1));
 
-  // Boards has knife blocks below it: only one step deep, and never below itself
+  expect((await send('PUT', '/knives', words('سكاكين', 'board'))).status).toBe(200);
+  // Now the boards have the knife holders below them: only one step deep, and never below itself
   for (const [path, body] of [
     ['/board', words('x', 'clock')],
     ['/clock', words('x', 'clock')],
@@ -386,9 +387,41 @@ test('old names change once, but not the names that the admin wrote', async () =
   env.DB = freshServer();
   const name = (list: Product[], id: string) => list.find((p) => p.id === id)?.name.ar;
   const list = await products();
-  expect(name(list, 'leaf-board')).toBe('طبلية الأوراق');
-  expect(name(list, 'axe-lamp')).toBe('لمبة الفأس');
+  expect(name(list, 'leaf-board')).toBe('لوح تقطيع الأوراق');
+  expect(name(list, 'axe-lamp')).toBe('إنارة الفأس');
   expect(name(list, 'swan-board')).toBe('اسمي أنا');
+});
+
+test('the words and prices of the shop come once, and what the admin wrote stays', async () => {
+  await products();
+  const { DB } = proxy.env;
+  await DB.batch([
+    DB.prepare("UPDATE products SET price = NULL, price_large = NULL, name_ar = 'طبلية قديمة' WHERE type = 'board'"),
+    DB.prepare("UPDATE products SET name_ar = 'طبلية دائرية' WHERE id = 'round-board'"),
+    DB.prepare("UPDATE products SET price = 5000, name_ar = 'هدية العيد' WHERE id = 'swan-board'"),
+    DB.prepare("UPDATE products SET name_ar = 'لمبة الفأس' WHERE id = 'axe-lamp'"),
+    DB.prepare(
+      "UPDATE products SET name_ar = 'حامل سكاكين من جذع', name_en = 'Trunk knife block' WHERE id = 'knife-trunk'",
+    ),
+    DB.prepare("UPDATE categories SET name_ar = 'الطبليات' WHERE id = 'board'"),
+    DB.prepare("UPDATE categories SET name_ar = 'أضواء' WHERE id = 'lamp'"),
+    DB.prepare("UPDATE categories SET name_ar = 'حوامل السكاكين', text_ar = '', under = 'board' WHERE id = 'knives'"),
+    DB.prepare("DELETE FROM done WHERE what = 'shop words'"),
+  ]);
+  env.DB = freshServer();
+  const { products: list, categories } = await catalog();
+  const piece = (id: string) => list.find((p) => p.id === id)!;
+  expect(piece('round-board')).toMatchObject({ name: { ar: 'لوح تقطيع دائري' }, price: 2800, priceLarge: 3800 });
+  expect(piece('leaf-board').name.ar).toBe('لوح تقطيع قديمة');
+  expect(piece('swan-board')).toMatchObject({ name: { ar: 'هدية العيد' }, price: 5000, priceLarge: null });
+  expect(piece('axe-lamp')).toMatchObject({ name: { ar: 'إنارة الفأس' }, price: null });
+  expect(piece('knife-trunk').name).toEqual({ ar: 'حاملة سكاكين من جذع', en: 'Trunk knife holder' });
+  const names = categories.map((c) => [c.name.ar, c.under]);
+  expect(names.slice(0, 3)).toEqual([
+    ['أضواء', null],
+    ['ألواح التقطيع', null],
+    ['حاملة سكاكين', null],
+  ]);
 });
 
 test('nobody can sign in before a good password is set', async () => {
@@ -464,7 +497,8 @@ test('the page still opens when the database does not answer', async () => {
 
 test('the WhatsApp message names the piece, its size and its page', () => {
   const board = starter.find((p) => p.id === 'whale-board')!;
-  expect(orderMessage(board, 'en', site, 'large')).toBe(
+  expect(orderMessage(board, 'en', site, 'large')).toContain('Price: $38\n');
+  expect(orderMessage({ ...board, priceLarge: null }, 'en', site, 'large')).toBe(
     'Hello, I would like this piece:\nWhale tail board\nSize: Large, 45 × 26 cm\nWhat is its price?\nhttps://shop.test/en/pieces/whale-board',
   );
   const priced = { ...board, price: 3000, priceLarge: 4000 };

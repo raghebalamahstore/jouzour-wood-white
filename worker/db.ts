@@ -11,7 +11,7 @@ import {
   starterInfo,
   states,
 } from '../shared/shop';
-import { starter, starterCategories } from '../shared/starter';
+import { boardPrices, starter, starterCategories } from '../shared/starter';
 
 const columns =
   'id, type, name_ar, name_en, text_ar, text_en, photo, focus, state, kind, two_sizes, price, price_large, more';
@@ -91,6 +91,68 @@ async function make(db: D1Database) {
   // The first versions had other Arabic names. What the admin wrote stays
   if (!finished.includes('board names')) await rename(db, 'board', 'لوح', 'board names');
   if (!finished.includes('lamp names')) await rename(db, 'lamp', 'أباجورة', 'lamp names');
+  if (!finished.includes('shop words')) await shopWords(db);
+}
+
+// The shop chose other words, its own section for the knife holders, and the prices of the boards.
+// Only what the website wrote itself changes. Names, places and prices from the admin stay
+async function shopWords(db: D1Database) {
+  const texts = [
+    ['طبلية دائرية بمقبض حلقة، ومجرى حول الحافة للعصارة.', 'round-board'],
+    ['المقبض المفرّغ نفسه على طبلية أنحف.', 'slim-board'],
+    ['طبلية بسيطة من دون مقبض، وختم جذور في زاويتها.', 'plain-board'],
+  ];
+  const names = [
+    ['طبلية دائرية', 'round-board'],
+    ['طبلية نحيفة بمقبض مفرّغ', 'slim-board'],
+    ['Trunk knife block', 'knife-trunk'],
+    ['Tree slice knife block', 'knife-slab'],
+  ];
+  const parts = [
+    ['lamp', 'اللمبات', 'Lamps', 'نصنع كل لمبة مرة واحدة فقط. عندما تُباع، لا تتكرر.'],
+    ['board', 'الطبليات', 'Boards', 'طبليات بمقاسين، وتحتها حوامل سكاكين من الجذوع.'],
+    ['knives', 'حوامل السكاكين', 'Knife blocks', ''],
+  ];
+  const piece = (id: string) => starter.find((p) => p.id === id)!;
+  const words = [
+    ['board', 'طبلية ', 'لوح تقطيع '],
+    ['lamp', 'لمبة ', 'إنارة '],
+    ['knives', 'حامل سكاكين', 'حاملة سكاكين'],
+  ];
+  await db.batch([
+    ...texts.map(([old, id]) =>
+      db.prepare('UPDATE products SET text_ar = ? WHERE id = ? AND text_ar = ?').bind(piece(id).text.ar, id, old),
+    ),
+    ...names.flatMap(([old, id]) => [
+      db.prepare('UPDATE products SET name_ar = ? WHERE id = ? AND name_ar = ?').bind(piece(id).name.ar, id, old),
+      db.prepare('UPDATE products SET name_en = ? WHERE id = ? AND name_en = ?').bind(piece(id).name.en, id, old),
+    ]),
+    // Also the pieces that the admin added
+    ...words.map(([type, old, word]) =>
+      db
+        .prepare('UPDATE products SET name_ar = ? || substr(name_ar, length(?) + 1) WHERE type = ? AND name_ar LIKE ?')
+        .bind(word, old, type, `${old}%`),
+    ),
+    ...parts.flatMap(([id, ar, en, text]) => {
+      const now = starterCategories.find((c) => c.id === id)!;
+      return [
+        db.prepare('UPDATE categories SET name_ar = ? WHERE id = ? AND name_ar = ?').bind(now.name.ar, id, ar),
+        db.prepare('UPDATE categories SET name_en = ? WHERE id = ? AND name_en = ?').bind(now.name.en, id, en),
+        db
+          .prepare('UPDATE categories SET text_ar = ?, text_en = ? WHERE id = ? AND text_ar = ?')
+          .bind(now.text.ar, now.text.en, id, text),
+      ];
+    }),
+    db.prepare("UPDATE categories SET under = NULL WHERE id = 'knives' AND under = 'board'"),
+    db
+      .prepare(
+        `UPDATE products SET price = ?, price_large = ?
+         WHERE type = 'board' AND two_sizes = 1 AND price IS NULL AND price_large IS NULL`,
+      )
+      .bind(boardPrices.small, boardPrices.large),
+    db.prepare("UPDATE settings SET value = replace(value, 'لمبات وطبليات', 'إنارة وألواح تقطيع') WHERE name = 'info'"),
+    db.prepare("INSERT OR IGNORE INTO done (what) VALUES ('shop words')"),
+  ]);
 }
 
 // It becomes the last one

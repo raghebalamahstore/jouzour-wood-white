@@ -39,20 +39,23 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-test('home: lamps on the shelf, one tile for each other category, and no sketch', () => {
+test('home: opens with the pieces, in full rows, and without the sketch', () => {
   open('/en');
   const names = (level: number) => screen.getAllByRole('heading', { level }).map((h) => h.textContent);
-  expect(names(2)[0]).toBe('Lamps');
-  // The lamp of the opening is not on the shelf again
-  expect(names(3).slice(0, 4)).toEqual([
+  expect(names(2).slice(0, 5)).toEqual(['Lamps', 'Cutting boards', 'Knife holders', 'Clocks', 'Decor']);
+  // The lamp that lights up is not on the shelf again
+  expect(names(3).slice(0, 5)).toEqual([
     'Axe lamp',
     'Branch and cage lamp',
     'The two friends lamp',
     'Stone and wood lamp',
+    'Whale tail board',
   ]);
-  expect(names(3).slice(4, 7)).toEqual(['Boards', 'Clocks', 'Decor']);
-  expect(screen.queryByText('Rackets')).toBeNull();
-  expect(screen.getByRole('link', { name: /Boards.*See all 15/ }).getAttribute('href')).toBe('/en/pieces?show=board');
+  const count = (name: string) =>
+    screen.getByRole('heading', { level: 2, name }).closest('section')!.querySelectorAll('li').length;
+  expect(['Lamps', 'Cutting boards', 'Knife holders', 'Clocks', 'Decor'].map(count)).toEqual([4, 4, 2, 2, 4]);
+  expect(screen.queryByRole('heading', { name: 'Rackets' })).toBeNull();
+  expect(screen.getByRole('link', { name: 'See all 13' }).getAttribute('href')).toBe('/en/pieces?show=board');
   expect(screen.getByText(/There is no delivery/)).toBeTruthy();
   cleanup();
   // A real photo brings the category to the home page
@@ -84,17 +87,17 @@ test('home: the switch turns the light on and off', () => {
 test('a board is ordered in the size that people choose, with its own price', () => {
   open('/en/pieces/whale-board', change('whale-board', { price: 3000, priceLarge: 4050 }));
   expect(whatsapp()).toContain('Size: Small, 39 × 22 cm');
-  expect(screen.getByText('$30')).toBeTruthy();
+  expect(screen.getAllByText('$30')).toHaveLength(2);
   fireEvent.click(screen.getByRole('radio', { name: /Large/ }));
   expect(whatsapp()).toContain('Size: Large, 45 × 26 cm');
-  expect(screen.getByText('$40.50')).toBeTruthy();
+  expect(screen.getAllByText('$40.50')).toHaveLength(2);
 });
 
 test('a lamp is one of a kind and has no size', () => {
   open('/pieces/axe-lamp');
   expect(screen.getByText('قطعة وحيدة')).toBeTruthy();
   expect(screen.queryByRole('radio')).toBeNull();
-  expect(whatsapp()).toContain('لمبة الفأس');
+  expect(whatsapp()).toContain('إنارة الفأس');
   expect(whatsapp()).not.toContain('المقاس');
 });
 
@@ -116,17 +119,28 @@ test('every piece in the list has a price line and an order button, but not when
   expect(row('The hug').getByText('$20')).toBeTruthy();
   expect(row('The hug').getByRole('link', { name: 'Order: The hug' }).getAttribute('href')).toContain('wa.me');
   expect(row('Wooden racket').getByText('Ask for the price')).toBeTruthy();
-  // A board needs its size first
-  expect(row('Leaf board').getByRole('link', { name: 'Order: Leaf board' }).getAttribute('href')).toBe(
-    '/en/pieces/leaf-board',
-  );
   expect(row('Axe lamp').queryByRole('link', { name: /Order/ })).toBeNull();
-  expect(screen.getAllByRole('link', { name: /^Order: / })).toHaveLength(35);
+  expect(screen.getAllByRole('link', { name: /^Order: / })).toHaveLength(22);
+});
+
+test('the order button of a board asks for the size and shows both prices', () => {
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.open = true;
+  };
+  open('/en/pieces');
+  fireEvent.click(screen.getByRole('button', { name: 'Order: Leaf board' }));
+  const box = within(screen.getByRole('dialog'));
+  const message = (name: RegExp) =>
+    new URL((box.getByRole('link', { name }) as HTMLAnchorElement).href).searchParams.get('text');
+  expect(message(/Small, 39 × 22 cm.*\$28/)).toContain('Leaf board\nSize: Small, 39 × 22 cm\nPrice: $28\n');
+  expect(message(/Large, 45 × 26 cm.*\$38/)).toContain('Leaf board\nSize: Large, 45 × 26 cm\nPrice: $38\n');
+  fireEvent.click(box.getByRole('button', { name: 'Close' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 test('the list shows one section, or says that it is empty', () => {
   open('/en/pieces?show=board');
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Boards');
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Cutting boards');
   expect(screen.queryByText('Axe lamp')).toBeNull();
   cleanup();
   open('/en/pieces?show=racket', []);
@@ -182,7 +196,7 @@ test('admin: a new piece needs a photo, and prices can have Arabic digits', asyn
   await waitFor(() =>
     expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({
       price: 4550,
-      priceLarge: null,
+      priceLarge: 3800,
       twoSizes: true,
     }),
   );
@@ -226,11 +240,11 @@ test('admin: rename, add, move and delete categories', async () => {
     body: { name: { ar: 'كراسي' }, under: 'lamp' },
   });
 
-  // The first cannot go higher. Boards takes its knife blocks along
+  // The first cannot go higher
   fireEvent.click(screen.getByRole('button', { name: 'Move Lamps up' }));
   expect(last()?.method).toBe('POST');
-  fireEvent.click(screen.getByRole('button', { name: 'Move Boards down' }));
-  await waitFor(() => expect(last()?.body.ids).toEqual(['lamp', 'clock', 'knives', 'board', 'decor', 'racket']));
+  fireEvent.click(screen.getByRole('button', { name: 'Move Cutting boards down' }));
+  await waitFor(() => expect(last()?.body.ids).toEqual(['lamp', 'knives', 'board', 'clock', 'decor', 'racket']));
 
   fireEvent.click(row('Decor').getByRole('button', { name: 'Delete' }));
   fireEvent.click(screen.getByRole('button', { name: 'Yes, delete it' }));
@@ -287,13 +301,13 @@ test('the shop info is used everywhere', () => {
     hours: { ar: '', en: 'Every day, 9 to 5' },
     notice: { ar: '', en: 'Closed this week' },
   });
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('New headline');
+  expect(screen.getByRole('heading', { level: 2, name: 'New headline' })).toBeTruthy();
   expect(screen.getByText('Closed this week')).toBeTruthy();
   expect(screen.getByText('Every day, 9 to 5')).toBeTruthy();
   expect(document.querySelector('a[href*="instagram"]')).toBeNull();
   const orders = [...document.querySelectorAll<HTMLAnchorElement>('a[href*="wa.me"]')];
-  // Four on the shelf and one at the bottom
-  expect(orders).toHaveLength(5);
+  // Four lamps, two knife holders, two clocks, four decor pieces and one at the bottom
+  expect(orders).toHaveLength(13);
   expect(orders.every((a) => a.href.startsWith('https://wa.me/9613123456?'))).toBe(true);
 });
 
@@ -325,4 +339,15 @@ test('admin: another first photo', async () => {
       more: ['/photos/axe-lamp.webp'],
     }),
   );
+});
+
+test('every piece has a button back to its category', () => {
+  const back = () => screen.getByRole('link', { name: /^(Back to|رجوع إلى)/ });
+  open('/en/pieces/axe-lamp', change('axe-lamp', { state: 'sold' }));
+  expect(back().textContent).toBe('Back to Lamps');
+  expect(back().getAttribute('href')).toBe('/en/pieces?show=lamp');
+  cleanup();
+  open('/pieces/whale-board');
+  expect(back().textContent).toBe('رجوع إلى ألواح التقطيع');
+  expect(back().getAttribute('href')).toBe('/pieces?show=board');
 });

@@ -1,5 +1,5 @@
 {
-  "name": "jouzour-wood",
+  "name": "jouzour-wood-white",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
@@ -23,6 +23,7 @@
       "!/og.jpg",
     ],
   },
-  // Cloudflare makes this database by itself at the first deploy
-  "d1_databases": [{ "binding": "DB", "database_name": "jouzour-wood" }],
+  // The test site has its own database. Cloudflare makes it by itself at the first deploy
+  "d1_databases": [{ "binding": "DB", "database_name": "jouzour-wood-white" }],
+  "observability": { "enabled": true },
 }
